@@ -1,4 +1,6 @@
 name: install-smoke
+# Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
+# USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners.
 
 on:
   pull_request:
@@ -12,7 +14,8 @@ jobs:
   unit:
     # Unit + end-to-end route tests and lint. They need neither the private UI packages nor
     # `nuxt prepare`, so they run on every push and pull request.
-    runs-on: ubuntu-latest
+    if: vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -30,7 +33,8 @@ jobs:
       - run: npx eslint .
 
   smoke:
-    runs-on: ubuntu-latest
+    if: vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     env:
       # The build links @leeguoo/* UI packages from the private cherryport/cherry
       # repo. The default GITHUB_TOKEN can't read it (different org), so the
