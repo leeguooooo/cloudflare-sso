@@ -30,6 +30,8 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
+          # Per job: the default ~/setup-pnpm is shared by every job on the build Mac.
+          dest: ${{ runner.temp }}/setup-pnpm
           version: 10
 
       - name: Setup Node.js

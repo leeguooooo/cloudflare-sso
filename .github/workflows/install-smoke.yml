@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
+          # Per job: the default ~/setup-pnpm is shared by every job on the build Mac.
+          dest: ${{ runner.temp }}/setup-pnpm
           version: 10
       - uses: actions/setup-node@v4
         with:
@@ -64,6 +66,8 @@ jobs:
         if: env.HAS_CHERRY_TOKEN == 'true'
         uses: pnpm/action-setup@v4
         with:
+          # Per job: the default ~/setup-pnpm is shared by every job on the build Mac.
+          dest: ${{ runner.temp }}/setup-pnpm
           version: 10
 
       - name: Setup Node.js
