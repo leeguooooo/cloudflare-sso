@@ -147,6 +147,26 @@ const APP_SEEDS: Record<string, AppSeed> = {
       },
     ],
   },
+  'iphone-use': {
+    tenantId: 'tenant-iphone-use',
+    tenantName: 'iphone-use',
+    clients: [
+      {
+        // Phone Use Remote (iOS): authorization code + PKCE in ASWebAuthenticationSession.
+        // The scheme is fixed (not the bundle id) because self-built copies use their own bundle ids.
+        client_id: 'leeguoo-iphone-use-ios',
+        name: 'Phone Use Remote',
+        redirect_uris: ['iphoneuse://oauth/callback'],
+      },
+      {
+        // The iphone-use daemon on a Mac: `iphone-use login` (device code grant).
+        client_id: 'leeguoo-iphone-use-cli',
+        name: 'iphone-use (Mac)',
+        redirect_uris: [],
+        grant_types: `refresh_token ${DEVICE_CODE_GRANT}`,
+      },
+    ],
+  },
   fishing: {
     tenantId: 'tenant-fishing',
     tenantName: 'Fishing',
