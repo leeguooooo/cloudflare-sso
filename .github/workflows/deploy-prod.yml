@@ -36,7 +36,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'pnpm'
+          # The build Mac keeps its own pnpm store; GitHub's cache only on hosted runners.
+          cache: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'pnpm' || '' }}
           cache-dependency-path: cloudflare-sso/pnpm-lock.yaml
           scope: '@leeguoo'
           registry-url: 'https://registry.npmjs.org'
