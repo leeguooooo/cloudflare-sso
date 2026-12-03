@@ -1,3 +1,4 @@
+# Forks (repository owner other than leeguooooo) always run on GitHub-hosted runners: the build Mac is not theirs.
 name: install-smoke
 # Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
 # USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners.
@@ -14,8 +15,8 @@ jobs:
   unit:
     # Unit + end-to-end route tests and lint. They need neither the private UI packages nor
     # `nuxt prepare`, so they run on every push and pull request.
-    if: vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    if: (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -27,7 +28,7 @@ jobs:
         with:
           node-version: '24'
           # The build Mac keeps its own pnpm store; GitHub's cache only on hosted runners.
-          cache: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'pnpm' || '' }}
+          cache: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'pnpm' || '' }}
       - name: Install (no build scripts; the linked cherry UI packages are not needed)
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Stub the generated Nuxt tsconfig
@@ -36,8 +37,8 @@ jobs:
       - run: npx eslint .
 
   smoke:
-    if: vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    if: (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     env:
       # The build links @leeguoo/* UI packages from the private cherryport/cherry
       # repo. The default GITHUB_TOKEN can't read it (different org), so the
@@ -76,7 +77,7 @@ jobs:
         with:
           node-version: "20"
           # The build Mac keeps its own pnpm store; GitHub's cache only on hosted runners.
-          cache: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'pnpm' || '' }}
+          cache: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'pnpm' || '' }}
           cache-dependency-path: cloudflare-sso/pnpm-lock.yaml
           scope: "@leeguoo"
           registry-url: "https://registry.npmjs.org"

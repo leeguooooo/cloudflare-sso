@@ -1,3 +1,4 @@
+# Forks (repository owner other than leeguooooo) always run on GitHub-hosted runners: the build Mac is not theirs.
 name: Deploy to Production Environment
 # Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
 # USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners.
@@ -10,7 +11,7 @@ on:
 
 jobs:
   deploy:
-    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
+    runs-on: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     name: Deploy to Cloudflare Pages (Production)
     
     steps:
@@ -39,7 +40,7 @@ jobs:
         with:
           node-version: '20'
           # The build Mac keeps its own pnpm store; GitHub's cache only on hosted runners.
-          cache: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'pnpm' || '' }}
+          cache: ${{ (vars.USE_HOSTED_RUNNERS == 'true' || github.repository_owner != 'leeguooooo') && 'pnpm' || '' }}
           cache-dependency-path: cloudflare-sso/pnpm-lock.yaml
           scope: '@leeguoo'
           registry-url: 'https://registry.npmjs.org'
