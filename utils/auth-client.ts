@@ -16,6 +16,7 @@ export const NATIVE_STORE_CLIENT_IDS: ReadonlySet<string> = new Set([
   'leeguoo-pastyx-ios',
   'misonote-paste-macos',
   'leeguoo-fishing-ios',
+  'leeguoo-iphone-use-ios',
 ])
 
 /** Friendly product name shown in the sign-in sheet ("to continue to Pastyx"). */
@@ -26,6 +27,8 @@ export const CLIENT_APP_NAMES: Readonly<Record<string, string>> = {
   'leeguoo-jrkan-ios': 'leeguoo sports',
   'leeguoo-sports-web': 'leeguoo sports',
   'leeguoo-fishing-ios': 'Haul',
+  'leeguoo-iphone-use-ios': 'Phone Use Remote',
+  'leeguoo-iphone-use-cli': 'iphone-use',
 }
 
 /** Device named on the /device approval page for device-flow clients. */
