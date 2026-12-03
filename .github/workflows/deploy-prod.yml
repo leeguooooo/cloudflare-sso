@@ -1,4 +1,6 @@
 name: Deploy to Production Environment
+# Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
+# USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners.
 
 on:
   push:
@@ -8,7 +10,7 @@ on:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     name: Deploy to Cloudflare Pages (Production)
     
     steps:
@@ -28,13 +30,16 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
+          # Per job: the default ~/setup-pnpm is shared by every job on the build Mac.
+          dest: ${{ runner.temp }}/setup-pnpm
           version: 10
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-          cache: 'pnpm'
+          # The build Mac keeps its own pnpm store; GitHub's cache only on hosted runners.
+          cache: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'pnpm' || '' }}
           cache-dependency-path: cloudflare-sso/pnpm-lock.yaml
           scope: '@leeguoo'
           registry-url: 'https://registry.npmjs.org'

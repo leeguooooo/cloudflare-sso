@@ -1,4 +1,6 @@
 name: install-smoke
+# Runners: the self-hosted `build` Mac (Apple Silicon) by default; set the repository variable
+# USE_HOSTED_RUNNERS=true to go back to GitHub-hosted runners.
 
 on:
   pull_request:
@@ -12,16 +14,20 @@ jobs:
   unit:
     # Unit + end-to-end route tests and lint. They need neither the private UI packages nor
     # `nuxt prepare`, so they run on every push and pull request.
-    runs-on: ubuntu-latest
+    if: vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
+          # Per job: the default ~/setup-pnpm is shared by every job on the build Mac.
+          dest: ${{ runner.temp }}/setup-pnpm
           version: 10
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: 'pnpm'
+          # The build Mac keeps its own pnpm store; GitHub's cache only on hosted runners.
+          cache: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'pnpm' || '' }}
       - name: Install (no build scripts; the linked cherry UI packages are not needed)
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Stub the generated Nuxt tsconfig
@@ -30,7 +36,8 @@ jobs:
       - run: npx eslint .
 
   smoke:
-    runs-on: ubuntu-latest
+    if: vars.USE_HOSTED_RUNNERS == 'true' || github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'ubuntu-latest' || fromJSON('["self-hosted","build"]') }}
     env:
       # The build links @leeguoo/* UI packages from the private cherryport/cherry
       # repo. The default GITHUB_TOKEN can't read it (different org), so the
@@ -59,6 +66,8 @@ jobs:
         if: env.HAS_CHERRY_TOKEN == 'true'
         uses: pnpm/action-setup@v4
         with:
+          # Per job: the default ~/setup-pnpm is shared by every job on the build Mac.
+          dest: ${{ runner.temp }}/setup-pnpm
           version: 10
 
       - name: Setup Node.js
@@ -66,7 +75,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
-          cache: "pnpm"
+          # The build Mac keeps its own pnpm store; GitHub's cache only on hosted runners.
+          cache: ${{ vars.USE_HOSTED_RUNNERS == 'true' && 'pnpm' || '' }}
           cache-dependency-path: cloudflare-sso/pnpm-lock.yaml
           scope: "@leeguoo"
           registry-url: "https://registry.npmjs.org"
