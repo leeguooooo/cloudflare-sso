@@ -41,8 +41,9 @@ export default defineEventHandler(async (event) => {
   const db = getDb(event)
   const now = Math.floor(Date.now() / 1000)
 
-  const linkedRows = ctx.globalAccount?.id
-    ? await db
+  // Independent reads: issue them together instead of one D1 round trip after another.
+  const linkedRowsQuery = ctx.globalAccount?.id
+    ? db
         .prepare(
           `SELECT id, provider, subject, email, profile_json, is_private_email, created_at, updated_at
            FROM global_external_identities
@@ -51,9 +52,9 @@ export default defineEventHandler(async (event) => {
         )
         .bind(ctx.globalAccount.id)
         .all<LinkedIdentityRow>()
-    : { results: [] as LinkedIdentityRow[] }
+    : Promise.resolve({ results: [] as LinkedIdentityRow[] })
 
-  const sessions = await db
+  const sessionsQuery = db
     .prepare(
       `SELECT
          s.id,
@@ -84,7 +85,7 @@ export default defineEventHandler(async (event) => {
       client_name?: string | null
     }>()
 
-  const activity = await db
+  const activityQuery = db
     .prepare(
       `SELECT action, ip, user_agent, payload_json, created_at
        FROM audit_logs
@@ -97,7 +98,7 @@ export default defineEventHandler(async (event) => {
     .bind(ctx.user.id)
     .all<{ action: string; ip?: string | null; user_agent?: string | null; payload_json?: string | null; created_at: number }>()
 
-  const sharingClients = await db
+  const sharingClientsQuery = db
     .prepare(
       `SELECT
          COALESCE(c.client_id, '(unknown)') AS client_id,
@@ -121,7 +122,7 @@ export default defineEventHandler(async (event) => {
       session_count: number
     }>()
 
-  const subscriptions = await db
+  const subscriptionsQuery = db
     .prepare(
       `SELECT
          s.id,
@@ -169,7 +170,7 @@ export default defineEventHandler(async (event) => {
       product_name?: string | null
     }>()
 
-  const entitlementRows = await db
+  const entitlementRowsQuery = db
     .prepare(
       `SELECT entitlement_key, source, status, valid_from, valid_to, revoked_at, subscription_id, updated_at
        FROM entitlements
@@ -188,6 +189,16 @@ export default defineEventHandler(async (event) => {
       subscription_id?: string | null
       updated_at: number
     }>()
+
+  const [linkedRows, sessions, activity, sharingClients, subscriptions, entitlementRows, emailVerified] = await Promise.all([
+    linkedRowsQuery,
+    sessionsQuery,
+    activityQuery,
+    sharingClientsQuery,
+    subscriptionsQuery,
+    entitlementRowsQuery,
+    ctx.globalAccount ? accountEmailVerified(event, ctx.globalAccount.id) : Promise.resolve(false),
+  ])
 
   const linkedIdentities = (linkedRows.results || []).map((row) => {
     const profile = parseJsonRecord(row.profile_json)
@@ -233,7 +244,7 @@ export default defineEventHandler(async (event) => {
       avatar_url: ctx.globalAccount?.avatar_url || null,
       roles: ctx.principal.roles,
       perms: ctx.principal.perms,
-      email_verified: ctx.globalAccount ? await accountEmailVerified(event, ctx.globalAccount.id) : false,
+      email_verified: emailVerified,
       created_at: ctx.user.created_at,
       global_account_created_at: ctx.globalAccount?.created_at || null,
     },

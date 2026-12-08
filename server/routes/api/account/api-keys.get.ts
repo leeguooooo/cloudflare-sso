@@ -8,15 +8,15 @@ export default defineEventHandler(async (event) => {
   const { account } = await requireKeyOwner(event)
   setResponseHeader(event, 'cache-control', 'no-store')
   await ensureApiKeySchema(event)
-  const rows =
-    (
-      await getDb(event)
-        .prepare(
-          `SELECT k.*, t.name AS tenant_name FROM sso_api_keys k LEFT JOIN tenants t ON t.id = k.tenant_id
-           WHERE k.owner_global_account_id = ? AND k.kind = 'personal' ORDER BY k.created_at DESC`,
-        )
-        .bind(account.id)
-        .all<ApiKeyRow & { tenant_name: string | null }>()
-    ).results || []
-  return { keys: rows.map(publicApiKey), apps: await keyApps(event, account.id) }
+  const [keyRows, apps] = await Promise.all([
+    getDb(event)
+      .prepare(
+        `SELECT k.*, t.name AS tenant_name FROM sso_api_keys k LEFT JOIN tenants t ON t.id = k.tenant_id
+         WHERE k.owner_global_account_id = ? AND k.kind = 'personal' ORDER BY k.created_at DESC`,
+      )
+      .bind(account.id)
+      .all<ApiKeyRow & { tenant_name: string | null }>(),
+    keyApps(event, account.id),
+  ])
+  return { keys: (keyRows.results || []).map(publicApiKey), apps }
 })

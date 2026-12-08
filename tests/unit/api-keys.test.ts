@@ -11,6 +11,9 @@ import webhooksManage from '../../server/routes/api/admin/webhooks/index.post'
 import { hashPassword } from '../../server/utils/crypto'
 import { hashClientSecret } from '../../server/utils/client-auth'
 import { createHarness } from '../helpers/harness'
+import { keyApps } from '../../server/utils/api-key-account'
+import { ownerAccess } from '../../server/utils/api-keys'
+import type { H3Event } from 'h3'
 
 const ROUTES = [
   { method: 'post' as const, path: '/token', handler: token },
@@ -315,5 +318,66 @@ describe('admin console', () => {
     expect((await h.request('/api/admin/api-keys?tenant_id=t-other', { bearer: boss })).status).toBe(200)
     const created = await h.request('/api/admin/api-keys', { method: 'POST', bearer: boss, json: { tenant_id: 't-other', action: 'create', name: 'svc', scopes: ['read:other'] } })
     expect(created.status).toBe(200)
+  })
+})
+
+describe('apps for personal keys', () => {
+  const eventOf = () => ({ context: { cloudflare: { env: h.env } } }) as unknown as H3Event
+
+  /** The per-tenant definition keyApps() must agree with. */
+  const expected = async (globalAccountId: string) => {
+    const tenants = h.db.sqlite.prepare(`SELECT id, name FROM tenants ORDER BY name`).all() as Array<{ id: string; name: string }>
+    const apps = []
+    for (const tenant of tenants) {
+      const access = await ownerAccess(eventOf(), globalAccountId, tenant.id)
+      if (access.active && access.perms.length) apps.push({ tenant_id: tenant.id, name: tenant.name, perms: [...access.perms].sort() })
+    }
+    return apps
+  }
+
+  it('matches ownerAccess for every kind of account', async () => {
+    h.db.sqlite.exec(`
+      INSERT INTO roles (id, tenant_id, name) VALUES ('r-other-reader', 't-other', 'reader');
+      INSERT INTO role_permissions (role_id, permission_id) VALUES ('r-other-reader', 'p-other');
+      INSERT INTO users (id, tenant_id, global_account_id, email, status) VALUES ('u-other-user', 't-other', 'ga-user', 'user@example.com', 'disabled');
+      INSERT INTO user_roles (id, user_id, role_id) VALUES ('ur-other', 'u-other-user', 'r-other-reader');
+      INSERT INTO user_roles (id, user_id, role_id, client_id) VALUES ('ur-client', 'u-img-user', 'r-img-admin', 'c-img-web');
+      INSERT INTO users (id, tenant_id, global_account_id, email) VALUES ('u-boss-img', 't-img', 'ga-boss', 'boss@example.com');
+      INSERT INTO user_roles (id, user_id, role_id) VALUES ('ur-boss', 'u-boss-img', 'r-uploader');
+    `)
+    for (const id of ['ga-user', 'ga-admin', 'ga-boss', 'ga-none']) {
+      expect(await keyApps(eventOf(), id)).toEqual(await expected(id))
+    }
+    expect((await keyApps(eventOf(), 'ga-boss')).map((app) => app.tenant_id)).toEqual(['t-img', 't-other', 't-platform'])
+    h.db.sqlite.exec(`UPDATE global_accounts SET status = 'disabled' WHERE id = 'ga-admin'`)
+    expect(await keyApps(eventOf(), 'ga-admin')).toEqual([])
+  })
+
+  it('takes the same few queries however many tenants a super admin sees', async () => {
+    const countQueries = async () => {
+      const prepare = h.db.prepare.bind(h.db)
+      let queries = 0
+      h.db.prepare = ((sql: string) => {
+        queries += 1
+        return prepare(sql)
+      }) as typeof h.db.prepare
+      try {
+        return { apps: await keyApps(eventOf(), 'ga-boss'), queries }
+      } finally {
+        h.db.prepare = prepare
+      }
+    }
+    await countQueries() // the first call also creates lazily-added columns
+    const few = await countQueries()
+    const insertTenant = h.db.sqlite.prepare(`INSERT INTO tenants (id, name) VALUES (?, ?)`)
+    const insertPerm = h.db.sqlite.prepare(`INSERT INTO permissions (id, tenant_id, action, resource) VALUES (?, ?, 'read', 'things')`)
+    for (let i = 0; i < 12; i += 1) {
+      insertTenant.run(`t-extra-${i}`, `Extra ${String(i).padStart(2, '0')}`)
+      insertPerm.run(`p-extra-${i}`, `t-extra-${i}`)
+    }
+    const many = await countQueries()
+    expect(few.apps).toHaveLength(3)
+    expect(many.apps).toHaveLength(15)
+    expect(many.queries).toBe(few.queries)
   })
 })

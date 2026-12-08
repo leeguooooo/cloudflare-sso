@@ -17,7 +17,9 @@
       <UiButton variant="ghost" size="sm" @click="reauthenticate('/account?section=apikeys')">{{ tr('重新验证身份', 'Verify it’s you') }}</UiButton>
     </div>
 
-    <div v-if="loading" class="keys-state" role="status">{{ tr('正在加载密钥…', 'Loading keys…') }}</div>
+    <div v-if="loading" class="keys-state" role="status">
+      {{ slowLoad ? tr('还在加载，应用多的账号要多等几秒…', 'Still loading — accounts with many apps take a few more seconds…') : tr('正在加载密钥…', 'Loading keys…') }}
+    </div>
 
     <div v-else-if="loadError" class="keys-state keys-state-error" role="alert">
       <span>{{ loadError }}</span>
@@ -177,9 +179,15 @@ const toggle = (perm: string, on: boolean) => {
   form.scopes = on ? [...new Set([...form.scopes, perm])] : form.scopes.filter((p) => p !== perm)
 }
 
+const slowLoad = ref(false)
+let slowTimer: ReturnType<typeof setTimeout> | undefined
+
 const load = async () => {
   loading.value = true
   loadError.value = ''
+  slowLoad.value = false
+  clearTimeout(slowTimer)
+  slowTimer = setTimeout(() => (slowLoad.value = true), 3000)
   try {
     const data = await api<{ keys: ApiKey[]; apps: App[] }>()
     keys.value = data.keys
@@ -188,9 +196,12 @@ const load = async () => {
   } catch (err) {
     loadError.value = explainError(err, tr('密钥列表没有加载出来，请稍后重试。', 'Your keys didn’t load. Try again in a moment.'))
   } finally {
+    clearTimeout(slowTimer)
     loading.value = false
   }
 }
+
+onBeforeUnmount(() => clearTimeout(slowTimer))
 
 const create = async () => {
   if (!canCreate.value) return
