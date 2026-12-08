@@ -1,5 +1,5 @@
 <template>
-  <div class="form-grid">
+  <div class="form-grid profile-form">
     <UiInput
       v-model="profileForm.display_name"
       :label="tr('显示名称', 'Display name')"
@@ -61,17 +61,13 @@
         </template>
       </div>
     </div>
-    <UiInput
-      v-model="profileForm.locale"
-      label="Locale"
-      :placeholder="tr('例如 en / zh-CN', 'e.g. en / zh-CN')"
-      :disabled="savingProfile"
-    />
-    <UiInput
-      :model-value="center?.profile.tid || ''"
-      :label="tr('租户', 'Tenant')"
-      disabled
-    />
+    <UiSelect v-model="profileForm.locale" :label="tr('邮件和应用里使用的语言', 'Language for emails and apps')" :disabled="savingProfile">
+      <option value="zh">简体中文</option>
+      <option value="en">English</option>
+      <option value="ja">日本語</option>
+      <option value="ko">한국어</option>
+      <option v-if="!['zh', 'en', 'ja', 'ko'].includes(profileForm.locale)" :value="profileForm.locale">{{ profileForm.locale }}</option>
+    </UiSelect>
     <div class="inline-actions">
       <UiButton variant="primary" :loading="savingProfile" @click="saveProfile">{{ tr('保存个人信息', 'Save') }}</UiButton>
     </div>

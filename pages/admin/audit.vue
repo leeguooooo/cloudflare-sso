@@ -62,9 +62,18 @@ const columns = [
   { key: 'payload', label: 'Details' },
 ]
 
+/** "client_id: misonote-app-web · session_id: 293b343f…" — ids shortened, nested values as compact JSON. */
 const formatPayload = (payload: unknown) => {
-  const text = JSON.stringify(payload ?? {})
-  return text === '{}' ? '' : text.length > 240 ? `${text.slice(0, 240)}…` : text
+  if (!payload || typeof payload !== 'object') return ''
+  const short = (value: unknown) => {
+    const text = typeof value === 'string' ? value : JSON.stringify(value)
+    if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(text)) return `${text.slice(0, 8)}…`
+    return text.length > 60 ? `${text.slice(0, 60)}…` : text
+  }
+  return Object.entries(payload as Record<string, unknown>)
+    .filter(([, value]) => value !== null && value !== undefined && value !== '')
+    .map(([key, value]) => `${key}: ${short(value)}`)
+    .join(' · ')
 }
 
 const fetchPage = async (before: string | null) => {

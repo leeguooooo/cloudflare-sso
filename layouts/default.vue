@@ -2,15 +2,21 @@
   <div class="app-layout">
     <header class="top-header">
       <div class="header-left">
+        <button type="button" class="menu-btn" :aria-expanded="navOpen" aria-label="Menu" @click="navOpen = !navOpen">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
+        </button>
         <UiLogo size="sm" mode="full" />
+        <span v-if="isAdminPath" class="header-tag">Admin</span>
       </div>
       <div class="header-right">
-        <NuxtLink to="/login" class="avatar-circle">U</NuxtLink>
+        <NuxtLink v-if="email" to="/account" class="account-link">{{ email }}</NuxtLink>
+        <NuxtLink :to="email ? '/account' : '/login'" class="avatar-circle" :title="email || 'Sign in'">{{ initial }}</NuxtLink>
       </div>
     </header>
 
-    <aside class="sidebar">
-      <nav class="sidebar-nav">
+    <div v-if="navOpen" class="nav-scrim" @click="navOpen = false" />
+    <aside class="sidebar" :class="{ open: navOpen }">
+      <nav v-if="access !== 'denied'" class="sidebar-nav">
         <NuxtLink to="/portal" class="nav-item" active-class="active">
           <div class="nav-icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -125,19 +131,64 @@
 
     <main class="main-content">
       <div class="content-area">
-        <h1 class="page-title">{{ pageTitle }}</h1>
-        <slot />
+        <h1 v-if="!isAdminPath" class="page-title">{{ pageTitle }}</h1>
+        <div v-if="isAdminPath && access === 'checking'" class="access-state" role="status">{{ tr('正在确认管理权限…', 'Checking admin access…') }}</div>
+        <div v-else-if="isAdminPath && access === 'denied'" class="access-state access-denied" role="alert">
+          <h2>{{ tr('你没有管理后台的权限', 'You don’t have admin access') }}</h2>
+          <p>{{ tr('管理后台只对应用管理员开放。如果你需要管理某个应用，请联系它的管理员给你分配 admin 角色。', 'The admin console is only for app administrators. If you need to manage an app, ask its administrator to give you the admin role.') }}</p>
+          <div class="access-actions">
+            <UiButton variant="primary" to="/account">{{ tr('回到账号中心', 'Go to your account') }}</UiButton>
+          </div>
+        </div>
+        <slot v-else />
       </div>
     </main>
   </div>
 </template>
 
 <script setup lang="ts">
+import { storedTokenClaims } from '~/utils/token-claims'
+
 const route = useRoute()
 // Accounts spans every app, so only platform admins get the link.
 const { state: adminTenants, load: loadAdminTenants } = useAdminTenants()
-onMounted(() => {
-  if (route.path.startsWith('/admin') && localStorage.getItem('sso_access_token')) void loadAdminTenants().catch(() => {})
+const isAdminPath = computed(() => route.path.startsWith('/admin'))
+const navOpen = ref(false)
+const email = ref('')
+const initial = computed(() => (email.value || '?').slice(0, 1).toUpperCase())
+// Admin pages render only once /api/admin/tenants confirms the caller administers something:
+// a signed-in user without the role gets one clear page instead of every card failing on its own.
+const access = ref<'checking' | 'ok' | 'denied'>('checking')
+
+const lang = ref<'zh' | 'en'>('en')
+const tr = (zh: string, en: string) => (lang.value === 'zh' ? zh : en)
+
+watch(
+  () => route.fullPath,
+  () => {
+    navOpen.value = false
+  },
+)
+
+onMounted(async () => {
+  try {
+    const saved = localStorage.getItem('sso_account_lang')
+    lang.value = saved === 'zh' || saved === 'en' ? saved : (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en'
+  } catch {}
+  const claims = storedTokenClaims()
+  email.value = typeof claims.email === 'string' ? claims.email : ''
+  if (!isAdminPath.value) return
+  if (!localStorage.getItem('sso_access_token')) {
+    access.value = 'ok'
+    return
+  }
+  try {
+    await loadAdminTenants()
+    access.value = 'ok'
+  } catch (err: any) {
+    const status = Number(err?.status || err?.statusCode || err?.response?.status || 0)
+    access.value = status === 403 ? 'denied' : 'ok'
+  }
 })
 
 const pageTitle = computed(() => {
@@ -261,6 +312,64 @@ const pageTitle = computed(() => {
   gap: 12px;
 }
 
+.menu-btn {
+  display: none;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #444746;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+
+.header-tag {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #5f6368;
+  border: 1px solid #dadce0;
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+.account-link {
+  font-size: 0.875rem;
+  color: #444746;
+  text-decoration: none;
+}
+
+.account-link:hover {
+  text-decoration: underline;
+}
+
+.access-state {
+  padding: 48px 0;
+  color: #5f6368;
+  font-size: 0.875rem;
+}
+
+.access-denied {
+  max-width: 520px;
+}
+
+.access-denied h2 {
+  font-size: 1.375rem;
+  font-weight: 400;
+  color: #1f1f1f;
+  margin: 0 0 8px;
+}
+
+.access-denied p {
+  line-height: 1.6;
+  margin: 0 0 20px;
+}
+
+.nav-scrim {
+  display: none;
+}
+
 .avatar-circle {
   width: 32px;
   height: 32px;
@@ -285,5 +394,51 @@ const pageTitle = computed(() => {
   font-weight: 400;
   margin-bottom: 24px;
   color: #1f1f1f;
+}
+
+/* Narrow screens: the sidebar becomes a drawer behind the menu button. */
+@media (max-width: 900px) {
+  .menu-btn {
+    display: inline-flex;
+  }
+
+  .account-link {
+    display: none;
+  }
+
+  .sidebar {
+    z-index: 120;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: none;
+    padding-top: 64px;
+    overflow-y: auto;
+  }
+
+  .sidebar.open {
+    transform: none;
+    box-shadow: 0 8px 24px rgba(26, 18, 11, 0.12);
+  }
+
+  .nav-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 110;
+    background: rgba(26, 18, 11, 0.25);
+  }
+
+  .main-content {
+    margin-left: 0;
+    min-width: 0;
+  }
+
+  .content-area {
+    padding: 84px 16px 32px;
+  }
+
+  .top-header {
+    padding: 0 12px;
+  }
 }
 </style>

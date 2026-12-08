@@ -172,7 +172,7 @@ useHead({
 })
 
 import { getInAppBrowserLabel, isInAppBrowser } from '~/utils/in-app-browser'
-import { AUTH_COPY, clientAppName, detectAuthLocale, formatCopy, isNativeStoreClient, requestedClientId, safeContinuePath, type AuthLocale, type ProviderResponse } from '~/utils/auth-client'
+import { AUTH_COPY, authErrorText, clientAppName, fetchErrorParts, detectAuthLocale, formatCopy, isNativeStoreClient, requestedClientId, safeContinuePath, type AuthLocale, type ProviderResponse } from '~/utils/auth-client'
 
 const config = useRuntimeConfig()
 const route = useRoute()
@@ -339,8 +339,8 @@ const handleSubmit = async () => {
 
     await finishLogin(data as { access_token?: string })
   } catch (err: any) {
-    const detail = err?.data?.message || err?.message || 'Login failed'
-    message.value = detail
+    const { status, message: reason } = fetchErrorParts(err)
+    message.value = authErrorText(reason, pageLocale.value, status || 500)
   } finally {
     loading.value = false
   }
@@ -422,7 +422,7 @@ const handleMfaSubmit = async () => {
     } else if (reason === 'invalid_code') {
       message.value = t.value.mfaInvalid
     } else {
-      message.value = status === 429 ? reason || 'Too many attempts' : reason || err?.message || 'Verification failed'
+      message.value = authErrorText(reason, pageLocale.value, status || 500)
     }
     mfaCode.value = ''
   } finally {
@@ -509,7 +509,7 @@ const startSocialLogin = (provider: SocialProvider) => {
 
   const clientId = resolveClientId()
   if (!clientId) {
-    message.value = 'Missing client_id'
+    message.value = authErrorText('Missing client_id', pageLocale.value)
     success.value = false
     return
   }
@@ -547,12 +547,13 @@ onMounted(() => {
     success.value = true
   }
 
-  const oauthError = typeof route.query.oauth_error === 'string' ? route.query.oauth_error.trim() : ''
-  if (route.query.oauth_error_code === 'account_exists') {
+  const oauthErrorCode = typeof route.query.oauth_error_code === 'string' ? route.query.oauth_error_code.trim() : ''
+  const oauthError = (typeof route.query.oauth_error === 'string' ? route.query.oauth_error.trim() : '') || (oauthErrorCode === 'account_exists' ? '' : oauthErrorCode)
+  if (oauthErrorCode === 'account_exists') {
     accountExists.value = true
   }
   if (oauthError) {
-    message.value = oauthError
+    message.value = authErrorText(oauthError, pageLocale.value)
     success.value = false
   }
 
@@ -804,7 +805,10 @@ onMounted(() => {
   padding: 12px;
   font: inherit;
   font-weight: 600;
+  color: inherit;
   background: #fff;
+  border: 0;
+  border-radius: 20px;
   cursor: pointer;
 }
 

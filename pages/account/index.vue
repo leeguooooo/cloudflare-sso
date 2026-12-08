@@ -25,7 +25,7 @@
             <NuxtLink to="/admin/billing" @click="appsOpen = false">{{ tr('订阅管理', 'Subscriptions') }}</NuxtLink>
           </div>
         </div>
-        <div class="mini-avatar">
+        <div v-if="center" class="mini-avatar">
           <img
             v-if="center?.profile.avatar_url"
             :src="center?.profile.avatar_url"
@@ -37,8 +37,18 @@
       </div>
     </header>
 
-    <div v-if="loading" class="state-text">{{ tr('正在加载账户信息...', 'Loading your account...') }}</div>
-    <div v-else-if="error" class="state-text error">{{ error }}</div>
+    <div v-if="loading && !center" class="state-panel" role="status">
+      <span class="state-spinner" aria-hidden="true" />
+      <p>{{ tr('正在加载账号信息…', 'Loading your account…') }}</p>
+    </div>
+    <div v-else-if="error" class="state-panel" role="alert">
+      <h2>{{ tr('没有加载出来', 'Something went wrong') }}</h2>
+      <p>{{ error }}</p>
+      <div class="state-actions">
+        <UiButton variant="primary" @click="loadCenter">{{ tr('重试', 'Try again') }}</UiButton>
+        <UiButton variant="ghost" @click="logout">{{ tr('重新登录', 'Sign in again') }}</UiButton>
+      </div>
+    </div>
 
     <div v-else class="body-wrap">
       <aside class="left-nav">
@@ -181,8 +191,18 @@ const {
   searchResults,
   goSection,
   goToTarget,
+  loadCenter,
   runSearch,
   toggleAppsMenu,
   logout,
 } = provideAccountCenter()
+
+// On narrow screens the section tabs scroll sideways; keep the current one in view.
+watch(
+  () => [activeNav.value, loading.value],
+  async () => {
+    await nextTick()
+    document.querySelector('.account-shell .nav-pill.active')?.scrollIntoView({ inline: 'center', block: 'nearest' })
+  },
+)
 </script>

@@ -165,6 +165,11 @@ const create = async () => {
   }
 }
 
+// The tenant picker sets tenantId before this runs (its onMounted fires first).
+onMounted(() => {
+  void load()
+})
+
 const revoke = async (row: Record<string, unknown>) => {
   if (!window.confirm(`Revoke "${row.name}"? Anything using it stops working right away.`)) return
   await run({ action: 'revoke', id: row.id }, 'Key revoked')

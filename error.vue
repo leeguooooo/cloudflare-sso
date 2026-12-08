@@ -1,133 +1,103 @@
 <template>
-  <div class="error-page">
-    <div class="error-container">
-      <div class="error-content">
-        <UiLogo size="lg" mode="icon" />
-        
-        <div v-if="error?.statusCode === 404" class="error-message">
-          <h1>404. <span>That’s an error.</span></h1>
-          <p>The requested URL was not found on this server. <span class="muted">That’s all we know.</span></p>
-        </div>
-        <div v-else class="error-message">
-          <h1>Error. <span>That’s an error.</span></h1>
-          <p>An unexpected error occurred. <span class="muted">That’s all we know.</span></p>
-          <pre v-if="error?.message" class="error-detail">{{ error.message }}</pre>
-        </div>
-
-        <div class="error-actions">
-          <NuxtLink to="/" class="error-link">Go to leeguoo Identity home</NuxtLink>
-        </div>
+  <main class="error-page">
+    <section class="error-card" role="alert">
+      <UiLogo size="md" mode="icon" />
+      <p class="error-code">{{ notFound ? '404' : statusCode || tr('出错了', 'Error') }}</p>
+      <h1>{{ notFound ? tr('这个页面不存在', 'This page doesn’t exist') : tr('页面出了点问题', 'Something went wrong') }}</h1>
+      <p class="error-text">
+        {{
+          notFound
+            ? tr('链接可能写错了，或者页面已经移走。', 'The link may be mistyped, or the page has moved.')
+            : tr('刷新一下通常就好了。一直这样的话，重新登录一次。', 'Refreshing usually fixes it. If it keeps happening, sign in again.')
+        }}
+      </p>
+      <div class="error-actions">
+        <UiButton v-if="!notFound" variant="primary" @click="reload">{{ tr('刷新', 'Refresh') }}</UiButton>
+        <UiButton :variant="notFound ? 'primary' : 'outline'" @click="go('/account')">{{ tr('回到账号中心', 'Go to your account') }}</UiButton>
+        <UiButton v-if="!notFound" variant="ghost" @click="go(loginPath)">{{ tr('重新登录', 'Sign in again') }}</UiButton>
       </div>
-      
-      <div class="error-visual">
-        <!-- Minimal Google-style broken robot placeholder SVG -->
-        <svg width="200" height="200" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="100" cy="100" r="80" stroke="#DADCE0" stroke-width="2" stroke-dasharray="10 10"/>
-          <rect x="70" y="80" width="60" height="40" rx="4" fill="#F1F3F4"/>
-          <circle cx="85" cy="95" r="4" fill="#BDC1C6"/>
-          <circle cx="115" cy="95" r="4" fill="#BDC1C6"/>
-          <path d="M85 110C85 110 92.5 105 100 105C107.5 105 115 110 115 110" stroke="#BDC1C6" stroke-width="2" stroke-linecap="round"/>
-          <line x1="100" y1="60" x2="100" y2="80" stroke="#BDC1C6" stroke-width="2"/>
-          <circle cx="100" cy="55" r="5" fill="#F1F3F4" stroke="#BDC1C6" stroke-width="2"/>
-        </svg>
-      </div>
-    </div>
-  </div>
+    </section>
+  </main>
 </template>
 
 <script setup lang="ts">
-defineProps({
-  error: Object
+const props = defineProps<{ error?: { statusCode?: number; message?: string } | null }>()
+
+const lang = (() => {
+  if (typeof window === 'undefined') return 'zh'
+  try {
+    const saved = localStorage.getItem('sso_account_lang')
+    if (saved === 'zh' || saved === 'en') return saved
+  } catch {}
+  return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en'
+})()
+const tr = (zh: string, en: string) => (lang === 'en' ? en : zh)
+
+const statusCode = computed(() => Number(props.error?.statusCode || 0) || 0)
+const notFound = computed(() => statusCode.value === 404)
+
+/** Back to sign-in, returning to this page afterwards (same-origin paths only). */
+const loginPath = computed(() => {
+  if (typeof window === 'undefined') return '/login'
+  const here = window.location.pathname + window.location.search
+  const back = here.startsWith('/') && !here.startsWith('//') && !here.startsWith('/api/') && !here.startsWith('/login') ? here : '/account'
+  return `/login?continue=${encodeURIComponent(back)}`
 })
+
+const go = (path: string) => clearError({ redirect: path })
+const reload = () => window.location.reload()
 </script>
 
 <style scoped>
 .error-page {
   min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   padding: 24px;
-  background-color: #ffffff;
-  font-family: 'Google Sans', 'Roboto', sans-serif;
+  background: var(--color-background);
+  color: var(--color-text-primary);
+  font-family: var(--font-family-sans);
 }
 
-.error-container {
+.error-card {
+  width: min(460px, 100%);
   display: flex;
-  align-items: flex-start;
-  gap: 80px;
-  max-width: 800px;
-  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+  padding: 36px 28px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
 }
 
-.error-content {
-  flex: 1;
+.error-code {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  color: var(--color-text-tertiary);
 }
 
-.google-logo {
-  width: 48px;
-  height: 48px;
-  margin-bottom: 24px;
-}
-
-.error-message h1 {
-  font-size: 1.125rem;
+h1 {
+  margin: 0;
+  font-size: 1.4rem;
   font-weight: 500;
-  color: #202124;
-  margin-bottom: 12px;
 }
 
-.error-message h1 span {
-  color: #70757a;
-  font-weight: 400;
-}
-
-.error-message p {
-  font-size: 1rem;
-  line-height: 1.5;
-  color: #202124;
-  margin-bottom: 24px;
-}
-
-.muted {
-  color: #70757a;
-}
-
-.error-detail {
-  font-family: 'Roboto Mono', monospace;
-  font-size: 0.75rem;
-  background-color: #f8f9fa;
-  padding: 12px;
-  border-radius: 4px;
-  color: #5f6368;
-  margin-bottom: 24px;
-  white-space: pre-wrap;
+.error-text {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: 1.6;
+  color: var(--color-text-secondary);
 }
 
 .error-actions {
-  margin-top: 32px;
-}
-
-.error-link {
-  color: #1a73e8;
-  text-decoration: none;
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-
-.error-link:hover {
-  text-decoration: underline;
-}
-
-@media (max-width: 600px) {
-  .error-container {
-    flex-direction: column;
-    align-items: center;
-    text-align: center;
-    gap: 40px;
-  }
-  .error-visual {
-    order: -1;
-  }
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
 }
 </style>

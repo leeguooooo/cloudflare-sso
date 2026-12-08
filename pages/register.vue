@@ -98,7 +98,7 @@ useHead({
   ],
 })
 
-import { AUTH_COPY, clientAppName, detectAuthLocale, formatCopy, isNativeStoreClient, requestedClientId, safeContinuePath, type AuthLocale, type ProviderResponse } from '~/utils/auth-client'
+import { AUTH_COPY, authErrorText, clientAppName, fetchErrorParts, detectAuthLocale, formatCopy, isNativeStoreClient, requestedClientId, safeContinuePath, type AuthLocale, type ProviderResponse } from '~/utils/auth-client'
 
 const config = useRuntimeConfig()
 const route = useRoute()
@@ -202,8 +202,8 @@ const handleSubmit = async () => {
     }
     await navigateTo(buildLoginPath({ prefillEmail: form.email, registered: true }))
   } catch (err: any) {
-    const detail = err?.data?.message || err?.message || 'Registration failed'
-    message.value = detail
+    const { status, message: reason } = fetchErrorParts(err)
+    message.value = authErrorText(reason, pageLocale.value, status || 500)
     success.value = false
   } finally {
     loading.value = false
@@ -215,7 +215,7 @@ const startSocialSignup = (provider: SocialProvider) => {
 
   const clientId = resolveClientId()
   if (!clientId) {
-    message.value = 'Missing client_id'
+    message.value = authErrorText('Missing client_id', pageLocale.value)
     success.value = false
     return
   }

@@ -15,7 +15,7 @@
  *   If it already belongs to ANOTHER account, a merge proposal is created and the
  *   user is sent to /account?section=linked&merge=<id> to review and confirm.
  */
-import { createError, deleteCookie, getRequestHeader, getRequestURL, H3Event, sendRedirect, setCookie } from 'h3'
+import { createError, deleteCookie, getCookie, getRequestHeader, getRequestURL, H3Event, sendRedirect, setCookie } from 'h3'
 import { getUserRolesForClient } from './access'
 import { alertIfNewDevice } from './sign-in-alerts'
 import { syntheticAppleEmail } from './apple'
@@ -106,6 +106,46 @@ export const buildLoginPath = (input: {
   if (continuePath) params.set('continue', continuePath)
   const query = params.toString()
   return query ? `/login?${query}` : '/login'
+}
+
+/**
+ * Where a provider round trip started, in its own cookie that outlives the state (1 h vs 10 min).
+ * A callback whose state is gone (expired, already used, opened in another browser) can then send
+ * the user back to sign-in with the page they were heading to instead of an error page. Nothing
+ * here is trusted: the continue path goes through safeContinue again and the client id only
+ * pre-selects the login page, which validates it like any other.
+ */
+export const OAUTH_RETURN_COOKIE = 'sso_oauth_return'
+
+export const rememberOAuthReturn = (event: H3Event, input: { continue: string; client_id: string; intent: 'login' | 'link' }) =>
+  setCookie(event, OAUTH_RETURN_COOKIE, JSON.stringify({ c: input.continue, id: input.client_id, i: input.intent }), {
+    httpOnly: true,
+    secure: isSecureRequest(event),
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 3600,
+  })
+
+/** Redirect target for a callback whose state could not be used: back to sign-in (or the linking page) with code state_expired. */
+export const stateFailurePath = (event: H3Event) => {
+  let saved: { c?: unknown; id?: unknown; i?: unknown } = {}
+  try {
+    saved = JSON.parse(getCookie(event, OAUTH_RETURN_COOKIE) || '{}') || {}
+  } catch {
+    saved = {}
+  }
+  deleteCookie(event, OAUTH_STATE_COOKIE, { path: '/' })
+  deleteCookie(event, OAUTH_RETURN_COOKIE, { path: '/' })
+  const continuePath = safeContinue(saved.c)
+  const clientId = typeof saved.id === 'string' && /^[\w.:-]{1,128}$/.test(saved.id) ? saved.id : ''
+  if (saved.i === 'link') return withQuery(continuePath || '/account?section=linked', { link_error: 'state_expired' })
+  return buildLoginPath({ code: 'state_expired', continuePath, clientId })
+}
+
+/** A 4xx from consumeOAuthState (missing, mismatched, expired or used state); anything else is a real failure. */
+export const isStateRejection = (error: unknown) => {
+  const status = Number((error as { statusCode?: number })?.statusCode || 0)
+  return status >= 400 && status < 500
 }
 
 export const withQuery = (path: string, values: Record<string, string>) => {

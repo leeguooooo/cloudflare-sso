@@ -5,7 +5,7 @@ import { buildOAuthAuthorizeUrl, parseOAuthProvider } from '../../../../utils/oa
 import { getSessionByRefreshToken } from '../../../../utils/auth'
 import { getDb, getEnv } from '../../../../utils/env'
 import { appleRedirectUri, buildAppleAuthorizeUrl, requireAppleConfig } from '../../../../utils/apple'
-import { buildLoginPath, errorMessageOf, isSecureRequest, safeContinue, withQuery } from '../../../../utils/oauth-complete'
+import { buildLoginPath, errorMessageOf, isSecureRequest, rememberOAuthReturn, safeContinue, withQuery } from '../../../../utils/oauth-complete'
 import { createOAuthState, OAUTH_STATE_COOKIE, OAUTH_STATE_TTL_SECONDS } from '../../../../utils/oauth-state'
 import { isWechatWebEnabled } from '../../../../utils/wechat'
 import { getProviderAvailability } from '../../../../utils/provider-policy'
@@ -80,6 +80,7 @@ export default defineEventHandler(async (event) => {
       path: '/',
       maxAge: OAUTH_STATE_TTL_SECONDS,
     })
+    rememberOAuthReturn(event, { continue: continuePath, client_id: client.client_id, intent })
 
     const authorizeUrl =
       provider === 'apple'

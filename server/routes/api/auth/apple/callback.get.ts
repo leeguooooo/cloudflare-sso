@@ -1,6 +1,6 @@
 import { defineEventHandler, deleteCookie, getCookie, getQuery, getRequestURL, sendRedirect } from 'h3'
 import { appleRedirectUri, exchangeAppleCode, requireAppleConfig } from '../../../../utils/apple'
-import { buildLoginPath, completeOAuthSignIn, errorMessageOf, withQuery } from '../../../../utils/oauth-complete'
+import { buildLoginPath, completeOAuthSignIn, errorMessageOf, isStateRejection, stateFailurePath, withQuery } from '../../../../utils/oauth-complete'
 import { consumeOAuthState, OAUTH_STATE_COOKIE, takeTransient } from '../../../../utils/oauth-state'
 
 type ApplePost = { code: string; state: string; user: string; error: string }
@@ -9,10 +9,7 @@ type ApplePost = { code: string; state: string; user: string; error: string }
 export default defineEventHandler(async (event) => {
   const handle = String(getQuery(event).handle || '').trim()
   const posted = handle ? await takeTransient<ApplePost>(event, `apple-post:${handle}`) : null
-  if (!posted) {
-    deleteCookie(event, OAUTH_STATE_COOKIE, { path: '/' })
-    return sendRedirect(event, buildLoginPath({ message: 'Sign in with Apple expired, please try again' }), 302)
-  }
+  if (!posted) return sendRedirect(event, stateFailurePath(event), 302)
 
   if (posted.error) {
     // user_cancelled_authorize etc. Still consume the state so it cannot be replayed.
@@ -29,11 +26,17 @@ export default defineEventHandler(async (event) => {
     )
   }
 
-  const state = await consumeOAuthState(event, {
-    state: posted.state,
-    cookieState: getCookie(event, OAUTH_STATE_COOKIE),
-    provider: 'apple',
-  })
+  let state
+  try {
+    state = await consumeOAuthState(event, {
+      state: posted.state,
+      cookieState: getCookie(event, OAUTH_STATE_COOKIE),
+      provider: 'apple',
+    })
+  } catch (error) {
+    if (isStateRejection(error)) return sendRedirect(event, stateFailurePath(event), 302)
+    throw error
+  }
 
   let profile
   try {

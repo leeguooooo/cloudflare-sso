@@ -274,19 +274,19 @@ const createAccountCenter = () => {
     if (activeNav.value === 'share') return tr('用户和分享', 'People & sharing')
     if (activeNav.value === 'billing') return tr('付费和订阅', 'Payments & subscriptions')
     if (activeNav.value === 'apikeys') return tr('API 密钥', 'API keys')
-    return tr('账户概览', 'Account overview')
+    return tr('账号概览', 'Account overview')
   })
 
   const sectionDesc = computed(() => {
-    if (activeNav.value === 'profile') return tr('管理显示名称、邮箱和区域设置。', 'Manage your display name, email and locale.')
+    if (activeNav.value === 'profile') return tr('显示名称、登录邮箱和界面语言。', 'Your display name, sign-in email and language.')
     if (activeNav.value === 'security') return tr('通行密钥、两步验证、设备会话与近期账号活动。', 'Passkeys, 2-Step Verification, device sessions and recent account activity.')
     if (activeNav.value === 'password') return tr('修改密码并管理密码安全策略。', 'Change your password and keep it secure.')
     if (activeNav.value === 'linked') return tr('绑定 Apple、Google、GitHub 或设置密码；把重复的账号合并成一个。', 'Link Apple, Google, GitHub or set a password; merge duplicate accounts into one.')
     if (activeNav.value === 'privacy') return tr('下载账号信息，或永久删除账号。', 'Download your account data, or permanently delete your account.')
     if (activeNav.value === 'share') return tr('查看跨应用会话和访问范围。', 'See your sessions and access across apps.')
     if (activeNav.value === 'billing') return tr('查看订阅与权益状态。', 'See your subscriptions and entitlements.')
-    if (activeNav.value === 'apikeys') return tr('给脚本和工具用的密钥，权限不超过你在该应用里的权限。', 'Keys for scripts and tools, limited to what you can do in that app.')
-    return tr('同一邮箱一次登录，可自动开通到不同应用租户。', 'Sign in once with one email and get access to every app tenant.')
+    if (activeNav.value === 'apikeys') return tr('给脚本、命令行工具用，代表你本人调用某个应用。密钥能做的事不会超过你在那个应用里现有的权限；你的角色被收回、账号被停用或密钥被撤销后，它马上失效。', 'For scripts and command-line tools that act as you in one app. A key can never do more than you can do there right now, and stops working as soon as your role is removed, your account is suspended or the key is revoked.')
+    return tr('一个 leeguoo 账号登录所有接入的应用。', 'One leeguoo account for every connected app.')
   })
 
 
@@ -440,6 +440,11 @@ const createAccountCenter = () => {
     const message = err?.data?.statusMessage || err?.data?.message || err?.statusMessage || err?.message || ''
     if (message === 'reauth_required') return tr('为了安全，请先点「重新验证身份」重新登录，再完成这个操作。', 'For your security, click “Verify it’s you” and sign in again, then try this again.')
     if (message === 'last_method') return tr('这是唯一的登录方式，不能移除。请先绑定其他方式或设置密码。', 'This is your only sign-in method and can’t be removed. Link another method or set a password first.')
+    if (message === 'state_expired') return tr('绑定页面停留太久或已经用过，请再点一次「绑定」。', 'The linking page was open too long or was already used. Click “Link” again.')
+    if (message === 'External identity already linked to another account') return tr('这个第三方账号已经绑定了另一个 leeguoo 账号。', 'That account is already linked to a different leeguoo account.')
+    if (/^too many/i.test(message) || Number(err?.status || err?.statusCode || 0) === 429) return tr('操作太频繁，请稍后再试。', 'Too many attempts. Try again later.')
+    // Server messages are English; on the Chinese page they would read as a developer's log line.
+    if (fallback && (!message || (lang.value === 'zh' && !/[\u4e00-\u9fff]/.test(message)) || /^\[(GET|POST|PUT|PATCH|DELETE)\]/.test(message))) return fallback
     return message || fallback
   }
 
@@ -583,7 +588,7 @@ const createAccountCenter = () => {
       notice.value = tr(`已绑定 ${providerName(linked)}`, `Linked ${providerName(linked)}`)
     }
     if (linkError) {
-      notice.value = linkError === 'reauth_required' ? explainError({ message: linkError }, '') : tr(`绑定失败：${linkError}`, `Linking failed: ${linkError}`)
+      notice.value = explainError({ message: linkError }, tr('绑定没有完成，请再试一次。', 'Linking didn’t finish. Please try again.'))
     }
     if (emailVerified) notice.value = tr('邮箱已验证', 'Email verified')
     if (emailChanged) {
@@ -680,10 +685,10 @@ const createAccountCenter = () => {
       const status = Number(err?.status || err?.statusCode || err?.response?.status || 0)
       if (status === 401) {
         clearAccessToken()
-        await navigateTo('/login')
+        await navigateTo({ path: '/login', query: { continue: route.fullPath } })
         return
       }
-      error.value = err?.data?.message || err?.message || tr('加载账户信息失败，请重新登录', 'Couldn’t load your account. Please sign in again.')
+      error.value = tr('账号信息没有加载出来，可能是网络不稳。请稍后重试。', 'Your account didn’t load. This is usually a network hiccup — try again in a moment.')
     } finally {
       loading.value = false
     }
@@ -982,11 +987,14 @@ const createAccountCenter = () => {
     }
   }
 
+  /** "Chrome · macOS" from a user agent string; the raw string is never shown. */
   const simplifyUserAgent = (ua: string) => {
-    if (!ua) return 'Unknown browser'
-    const trimmed = ua.trim()
-    if (!trimmed) return 'Unknown browser'
-    return trimmed.length > 80 ? `${trimmed.slice(0, 80)}...` : trimmed
+    const text = (ua || '').trim()
+    if (!text) return ''
+    const browser = /Edg\//.test(text) ? 'Edge' : /OPR\//.test(text) ? 'Opera' : /Firefox\//.test(text) ? 'Firefox' : /MicroMessenger/i.test(text) ? tr('微信', 'WeChat') : /Chrome\//.test(text) ? 'Chrome' : /Safari\//.test(text) ? 'Safari' : ''
+    const os = /iPhone|iPad|iOS/.test(text) ? 'iOS' : /Android/.test(text) ? 'Android' : /Mac OS X|Macintosh/.test(text) ? 'macOS' : /Windows/.test(text) ? 'Windows' : /Linux/.test(text) ? 'Linux' : ''
+    if (browser || os) return [browser, os].filter(Boolean).join(' · ')
+    return text.length > 40 ? `${text.slice(0, 40)}…` : text
   }
 
   const formatDateTime = (timestamp?: number | null) => {

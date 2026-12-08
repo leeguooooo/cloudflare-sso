@@ -89,6 +89,8 @@ export default defineEventHandler(async (event) => {
       `SELECT action, ip, user_agent, payload_json, created_at
        FROM audit_logs
        WHERE user_id = ?
+         -- Background token refreshes (every few minutes) would push every real event out of the list.
+         AND action NOT IN ('auth.refresh', 'auth.refresh.account_center', 'auth.token.refresh_token')
        ORDER BY created_at DESC
        LIMIT 40`,
     )

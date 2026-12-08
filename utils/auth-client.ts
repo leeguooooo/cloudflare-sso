@@ -421,7 +421,7 @@ export const AUTH_COPY: Readonly<Record<AuthLocale, AuthCopy>> = {
     deviceSubtitle: '输入电视屏幕上显示的代码。',
     deviceCodeLabel: '代码',
     deviceContinue: '继续',
-    deviceRequest: '{device} 上的 {app} 请求使用你的 leeguoo 账号登录。',
+    deviceRequest: '{device}上的 {app} 想用你的 leeguoo 账号登录。',
     deviceDefaultName: '你的设备',
     deviceCompare: '请确认这个代码和屏幕上显示的一致，再继续。',
     deviceSignedInAs: '当前账号',
@@ -650,6 +650,126 @@ export const AUTH_COPY: Readonly<Record<AuthLocale, AuthCopy>> = {
     membershipRefresh: '상태 새로고침',
   },
 }
+
+type ErrorCopy = Record<AuthLocale, string>
+
+const STATE_EXPIRED: ErrorCopy = {
+  en: 'This sign-in page was open too long or was already used in another window. Please sign in again.',
+  zh: '登录页停留太久，或已经在别的窗口用过了。请重新登录。',
+  ja: 'サインイン画面を開いてから時間が経ちすぎたか、別のウィンドウで使用済みです。もう一度サインインしてください。',
+  ko: '로그인 화면을 너무 오래 열어 두었거나 다른 창에서 이미 사용했습니다. 다시 로그인하세요.',
+}
+const ACCOUNT_DISABLED: ErrorCopy = {
+  en: 'This account is disabled. Contact the administrator if you think this is a mistake.',
+  zh: '这个账号已停用。如果有疑问，请联系管理员。',
+  ja: 'このアカウントは無効になっています。心当たりがない場合は管理者に連絡してください。',
+  ko: '이 계정은 비활성화되었습니다. 문의가 있으면 관리자에게 연락하세요.',
+}
+const APP_MISCONFIGURED: ErrorCopy = {
+  en: 'This app’s sign-in link isn’t set up correctly. Open sign-in again from the app.',
+  zh: '这个应用的登录入口配置有误，请回到应用里重新打开登录。',
+  ja: 'このアプリのサインインリンクが正しく設定されていません。アプリからもう一度サインインを開いてください。',
+  ko: '이 앱의 로그인 링크가 올바르게 설정되지 않았습니다. 앱에서 다시 로그인을 여세요.',
+}
+const PROVIDER_FAILED: ErrorCopy = {
+  en: 'The sign-in with that provider didn’t finish. Please try again.',
+  zh: '第三方登录没有完成，请再试一次。',
+  ja: '外部サービスでのサインインが完了しませんでした。もう一度お試しください。',
+  ko: '외부 서비스 로그인이 완료되지 않았습니다. 다시 시도하세요.',
+}
+
+/**
+ * Error codes and server/provider messages a sign-in page can receive, keyed by the exact text.
+ * Anything not listed is shown as the page's generic error, never as raw English on a Chinese page.
+ */
+const AUTH_ERRORS: Record<string, ErrorCopy> = {
+  state_expired: STATE_EXPIRED,
+  'OAuth state expired, please try again': STATE_EXPIRED,
+  'OAuth state mismatch, please try again': STATE_EXPIRED,
+  'Sign in with Apple expired, please try again': STATE_EXPIRED,
+  'Invalid credentials': {
+    en: 'Wrong email or password.',
+    zh: '邮箱或密码不对。',
+    ja: 'メールアドレスまたはパスワードが違います。',
+    ko: '이메일 또는 비밀번호가 올바르지 않습니다.',
+  },
+  'Global account disabled or locked': ACCOUNT_DISABLED,
+  'User disabled or locked': ACCOUNT_DISABLED,
+  'Global account already exists': {
+    en: 'This email already has an account. Sign in instead.',
+    zh: '这个邮箱已经注册过了，直接登录就行。',
+    ja: 'このメールアドレスは登録済みです。サインインしてください。',
+    ko: '이미 가입된 이메일입니다. 로그인하세요.',
+  },
+  'Password must be at least 8 characters': {
+    en: 'Password must be at least 8 characters.',
+    zh: '密码至少要 8 位。',
+    ja: 'パスワードは 8 文字以上にしてください。',
+    ko: '비밀번호는 8자 이상이어야 합니다.',
+  },
+  'Invalid email address': {
+    en: 'That email address doesn’t look right.',
+    zh: '邮箱格式不对。',
+    ja: 'メールアドレスの形式が正しくありません。',
+    ko: '이메일 형식이 올바르지 않습니다.',
+  },
+  'Unknown client_id': APP_MISCONFIGURED,
+  'Client disabled': APP_MISCONFIGURED,
+  'Unknown tenant': APP_MISCONFIGURED,
+  'Missing client_id': APP_MISCONFIGURED,
+  'This sign-in method is not available here': {
+    en: 'This app doesn’t offer that sign-in method.',
+    zh: '这个应用不支持这种登录方式。',
+    ja: 'このアプリではこのサインイン方法を使えません。',
+    ko: '이 앱에서는 이 로그인 방식을 사용할 수 없습니다.',
+  },
+  'Sign in with Apple is not available yet': {
+    en: 'Sign in with Apple isn’t available yet.',
+    zh: '暂时还不能用 Apple 登录。',
+    ja: 'Apple でサインインはまだ利用できません。',
+    ko: 'Apple로 로그인은 아직 사용할 수 없습니다.',
+  },
+  'Provider account email is required for first sign-in': {
+    en: 'That account didn’t share an email address, which the first sign-in needs. Use another sign-in method.',
+    zh: '第三方账号没有提供邮箱，第一次登录需要邮箱。请换一种方式登录。',
+    ja: 'そのアカウントからメールアドレスが提供されませんでした。初回サインインには必要です。別の方法でサインインしてください。',
+    ko: '해당 계정이 이메일을 제공하지 않았습니다. 첫 로그인에는 이메일이 필요합니다. 다른 방법으로 로그인하세요.',
+  },
+  'External identity already linked to another account': {
+    en: 'That account is already linked to a different leeguoo account.',
+    zh: '这个第三方账号已经绑定了另一个 leeguoo 账号。',
+    ja: 'そのアカウントは別の leeguoo アカウントに連携済みです。',
+    ko: '해당 계정은 이미 다른 leeguoo 계정에 연결되어 있습니다.',
+  },
+  access_denied: {
+    en: 'Sign-in was canceled.',
+    zh: '登录已取消。',
+    ja: 'サインインはキャンセルされました。',
+    ko: '로그인이 취소되었습니다.',
+  },
+  'Failed to load Google user profile': PROVIDER_FAILED,
+  'Failed to load GitHub user profile': PROVIDER_FAILED,
+  'Missing Google subject': PROVIDER_FAILED,
+  'Missing GitHub subject': PROVIDER_FAILED,
+  'OAuth sign-in failed': PROVIDER_FAILED,
+}
+
+/** The page-language text for an error code or server message; empty input gives ''. */
+export const authErrorText = (raw: unknown, locale: AuthLocale, status?: number): string => {
+  const text = typeof raw === 'string' ? raw.trim() : ''
+  const copy = AUTH_COPY[locale]
+  if (status === 429 || /^too many/i.test(text)) return copy.tooMany
+  if (!text) return status ? copy.genericError : ''
+  const known = AUTH_ERRORS[text]
+  if (known) return known[locale]
+  return locale === 'en' && !/^[a-z_]+$/.test(text) ? text : copy.genericError
+}
+
+/** The status and message of a $fetch error. */
+export const fetchErrorParts = (err: any): { status: number; message: string } => ({
+  status: Number(err?.status || err?.statusCode || err?.response?.status || 0),
+  message: String(err?.data?.statusMessage || err?.data?.message || err?.statusMessage || ''),
+})
 
 export const formatCopy = (template: string, vars: Record<string, string>): string =>
   template.replace(/\{(\w+)\}/g, (_, key: string) => vars[key] ?? '')
