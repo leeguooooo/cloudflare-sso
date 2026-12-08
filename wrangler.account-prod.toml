@@ -30,7 +30,7 @@ SIWA_ENABLED = "1"
 # "1" = native App Store clients (leeguoo-pastyx-ios, misonote-paste-macos, leeguoo-fishing-ios) also get Google/GitHub.
 # Only takes effect while SIWA_ENABLED = "1" and the Apple secrets exist (Guideline 4.8).
 STORE_CLIENTS_SOCIAL_LOGIN = "0"
-APPLE_APP_IDS = "com.paste.native,com.leeguoo.jrskan.tv,com.leeguoo.fishing"
+APPLE_APP_IDS = "com.paste.native,com.leeguoo.jrskan.tv,com.leeguoo.fishing,com.leeguoo.jihuang,com.leeguoo.jihuang.ops"
 
 # Free trial on an account's first sign-in to a tenant (once per account, ever).
 TENANT_SIGNUP_TRIALS = '{"tenant-jrkan":{"entitlement_key":"jrkan.premium","days":90}}'
