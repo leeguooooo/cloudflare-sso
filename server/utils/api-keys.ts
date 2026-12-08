@@ -225,6 +225,7 @@ export const introspectApiKey = async (
   raw: unknown,
   tenantId: string,
   ip: string,
+  forClient: string | null = null,
 ): Promise<{ result: Introspection; failure: boolean }> => {
   const inactive = (failure: boolean) => ({ result: { active: false } as const, failure })
   const parsed = parseApiKey(raw)
@@ -238,6 +239,8 @@ export const introspectApiKey = async (
   if (row.tenant_id !== tenantId) return inactive(true)
   const now = nowInSeconds()
   if (row.revoked_at || (row.expires_at && row.expires_at <= now)) return inactive(false)
+  // A key bound to one app is not valid on another app of the tenant.
+  if (row.client_id && forClient && row.client_id !== forClient) return inactive(false)
 
   const scopes = parseScopes(row.scopes)
   let perms = scopes

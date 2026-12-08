@@ -80,13 +80,13 @@ API Key（脚本、命令行工具调用 App 时用，不走浏览器登录）�
 - 格式 `lgk_<16 位 id>_<43 位密钥>`，库里（表 `sso_api_keys`）只存密钥部分的 SHA-256，明文只在创建时返回一次
 - 个人 Key：用户在账号中心「API 密钥」里为自己有权限的 App 创建，scopes 只能从自己在该 App 当前持有的权限里选；每次校验时实际权限 = scopes ∩ 本人当前权限（含超管提升），角色被收回、账号停用、Key 撤销或到期后立刻失效。超管可以为任何 App 创建，第一次创建时自动开通该 App 的用户
 - 服务 Key：租户管理员在后台 `/admin/api-keys` 创建，没有所属用户，scopes 必须是该租户定义过的权限；管理员能看到并撤销本租户所有 Key（含个人 Key），超管可以管每个租户
-- 校验：`POST /api/keys/introspect { key }`，只接受 App 后端：机密 client 的 `client_id` + `client_secret`（HTTP Basic 或请求体），或该 client 用 client_credentials 拿到的服务 token；该 client 的 scope 要包含 `keys:introspect`，且只能校验本租户的 Key。返回 `{ active: true, key_id, kind, tenant_id, client_id, sub, gaid, perms, scopes, name, expires_at }`，不能用的一律 `200 { active: false }`，不给原因。按 `perms` 鉴权；`client_id` 非空时表示这个 Key 只给那个 client 用，App 自己比对
+- 校验：`POST /api/keys/introspect { key, for_client? }`，只接受 App 后端：机密 client 的 `client_id` + `client_secret`（HTTP Basic 或请求体），或该 client 用 client_credentials 拿到的服务 token；该 client 的 scope 要包含 `keys:introspect`，且只能校验本租户的 Key。返回 `{ active: true, key_id, kind, tenant_id, client_id, sub, gaid, perms, scopes, name, expires_at }`，不能用的一律 `200 { active: false }`，不给原因。按 `perms` 鉴权。`client_id` 非空表示这个 Key 只给那个 client 用：请求里带 `for_client`（Key 正在用在哪个 client 上），不一致时直接返回 `active: false`；不带就由 App 自己比对
 - 缓存：按 sha256(key) 缓存结果最多 60 秒；收到 `active: false` 或 401/403/429 不要重试
-- 同一调用方 10 分钟内 100 次无效 Key（格式错、不存在、密钥不对、别的租户的 Key）后返回 429；client 凭据错误按 IP 计，10 分钟 30 次
+- 同一调用方 10 分钟内超过 100 次无效 Key（格式错、不存在、密钥不对、别的租户的 Key）后，之后的无效 Key 返回 429；先查 Key 再限流，有效 Key 不受影响。client 凭据错误按 IP 计，10 分钟 30 次
 - `last_used_at` 每个 Key 最多每小时写一次
 - 创建、撤销记审计 `api_key.create` / `api_key.revoke`；撤销时发 Webhook `api_key.revoked { key_id, kind, client_id, sub, global_account_id }`
 - 管理接口：`GET/POST /api/account/api-keys`（只认账号中心的 token；创建要求 15 分钟内登录过），`GET/POST /api/admin/api-keys`（`create` / `revoke`）
-- App 要开校验：在后台 Apps（或 `POST /api/admin/clients { tenant_id, client_id, grant_types: "client_credentials", scope: "keys:introspect", generate_secret: true }`）建一个机密 client，返回的 secret 只出现一次，放进 App 后端的 secret。机密 client 不进 `apps/*.json` 清单（清单不收 secret）
+- App 要开校验：在后台 Apps（或 `POST /api/admin/clients { tenant_id, client_id, name, grant_types: "client_credentials", scope: "keys:introspect", generate_secret: true }`）建一个机密 client，返回的 secret 只出现一次，放进 App 后端的 secret。机密 client 不进 `apps/*.json` 清单（清单不收 secret）
 
 旧登录路径下线（各 App 自己的 header 身份、KV 会话、本地 cookie）：
 - App 后端定期（例如每 5 分钟）汇总上报：`POST /api/metrics/legacy-auth { tenant_id, reports: [{ client_id, path, legacy_hits, total_requests }] }`，次数按 UTC 天累加。服务 token 需 `metrics:legacy.write`

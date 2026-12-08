@@ -6,6 +6,8 @@ import accountKeysPost from '../../server/routes/api/account/api-keys.post'
 import adminKeysGet from '../../server/routes/api/admin/api-keys/index.get'
 import adminKeysPost from '../../server/routes/api/admin/api-keys/index.post'
 import introspect from '../../server/routes/api/keys/introspect.post'
+import clientsManage from '../../server/routes/api/admin/clients.post'
+import webhooksManage from '../../server/routes/api/admin/webhooks/index.post'
 import { hashPassword } from '../../server/utils/crypto'
 import { hashClientSecret } from '../../server/utils/client-auth'
 import { createHarness } from '../helpers/harness'
@@ -18,6 +20,8 @@ const ROUTES = [
   { method: 'get' as const, path: '/api/admin/api-keys', handler: adminKeysGet },
   { method: 'post' as const, path: '/api/admin/api-keys', handler: adminKeysPost },
   { method: 'post' as const, path: '/api/keys/introspect', handler: introspect },
+  { method: 'post' as const, path: '/api/admin/clients', handler: clientsManage },
+  { method: 'post' as const, path: '/api/admin/webhooks', handler: webhooksManage },
 ]
 
 const PASSWORD = 'correct horse battery'
@@ -138,7 +142,14 @@ describe('personal API keys', () => {
     expect((await createPersonal(appToken, { tenant_id: 't-img', name: 'x', scopes: ['upload:images'] })).status).toBe(403)
   })
 
-  it('revoke → inactive and audited; only the owner can revoke', async () => {
+  it('revoke → inactive, audited, api_key.revoked webhook; only the owner can revoke', async () => {
+    const admin = await signIn('imgadmin@example.com', 'img-console')
+    const hook = await h.request('/api/admin/webhooks', {
+      method: 'POST',
+      bearer: admin,
+      json: { tenant_id: 't-img', action: 'create', url: 'https://hooks.img.test/sso', events: ['api_key.revoked'] },
+    })
+    expect(hook.status).toBe(200)
     const { key, api_key } = await personalKey()
     const bearer = await signIn('user@example.com')
     const revoked = await h.request('/api/account/api-keys', { method: 'POST', bearer, json: { action: 'revoke', id: api_key.id } })
@@ -146,6 +157,11 @@ describe('personal API keys', () => {
     expect(((await revoked.json()) as Created).api_key.status).toBe('revoked')
     expect(await check(key)).toEqual({ status: 200, body: { active: false } })
     expect((h.db.sqlite.prepare(`SELECT count(*) AS n FROM audit_logs WHERE action = 'api_key.revoke'`).get() as { n: number }).n).toBe(1)
+    const events = sent.map((s) => JSON.parse(s.body) as { type: string; data: Record<string, unknown> })
+    expect(events).toEqual([
+      expect.objectContaining({ type: 'api_key.revoked', data: expect.objectContaining({ key_id: api_key.id, kind: 'personal', sub: 'u-img-user', global_account_id: 'ga-user' }) }),
+    ])
+    expect(JSON.stringify(events)).not.toContain(key.split('_')[2])
     // Someone else's key cannot be revoked from another account.
     const other = await personalKey()
     const stranger = await signIn('imgadmin@example.com')
@@ -210,7 +226,7 @@ describe('introspection callers', () => {
     expect((await check(key, { authorization: `Bearer ${await signIn('user@example.com', 'img-web')}` })).status).toBe(403)
   })
 
-  it('rate-limits failed introspections per caller; successes do not count', async () => {
+  it('rate-limits failed introspections per caller, never valid keys; successes do not count', async () => {
     const { key } = await personalKey()
     for (let i = 0; i < 5; i += 1) expect((await check(key)).body.active).toBe(true)
     const failures = () =>
@@ -220,9 +236,34 @@ describe('introspection callers', () => {
     expect(failures()).toBe(1)
     const insert = h.db.sqlite.prepare(`INSERT INTO rate_events (bucket, key, created_at) VALUES ('keys_introspect_fail', 'img-api', ?)`)
     for (let i = 0; i < 99; i += 1) insert.run(Math.floor(Date.now() / 1000))
-    expect((await check(key)).status).toBe(429)
+    expect((await check('nope')).status).toBe(429)
+    // Junk sprayed through the app does not lock out a valid key.
+    expect(await check(key)).toMatchObject({ status: 200, body: { active: true } })
     // Another app is not affected.
     expect((await check('nope', basic('other-api', OTHER_SECRET))).status).toBe(200)
+  })
+
+  it('a key bound to one app is inactive when checked for another app (for_client)', async () => {
+    const { key } = await personalKey('user@example.com', { tenant_id: 't-img', name: 'web only', scopes: ['upload:images'], client_id: 'img-web' })
+    const forClient = async (target?: string) =>
+      (await h.request('/api/keys/introspect', { method: 'POST', headers: basic('img-api', IMG_SECRET), json: { key, ...(target ? { for_client: target } : {}) } })).json()
+    expect(await forClient('img-web')).toMatchObject({ active: true, client_id: 'img-web' })
+    expect(await forClient('img-console')).toEqual({ active: false })
+    expect(await forClient()).toMatchObject({ active: true, client_id: 'img-web' })
+  })
+
+  it('works with a confidential client created through the admin clients API, as documented', async () => {
+    const { key } = await personalKey()
+    const admin = await signIn('imgadmin@example.com', 'img-console')
+    const created = await h.request('/api/admin/clients', {
+      method: 'POST',
+      bearer: admin,
+      json: { tenant_id: 't-img', client_id: 'img-backend', name: 'Image backend', grant_types: 'client_credentials', scope: 'keys:introspect', generate_secret: true },
+    })
+    expect(created.status).toBe(200)
+    const { client_secret } = (await created.json()) as { client_secret: string }
+    expect(client_secret).toBeTruthy()
+    expect((await check(key, basic('img-backend', client_secret))).body).toMatchObject({ active: true, perms: ['upload:images'] })
   })
 
   it('writes last_used_at at most once an hour', async () => {

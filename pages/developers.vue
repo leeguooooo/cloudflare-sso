@@ -92,7 +92,7 @@ async function checkKey(key) {
   const res = await fetch('{{ issuer }}/api/keys/introspect', {
     method: 'POST',
     headers: { authorization: 'Basic ' + btoa(CLIENT_ID + ':' + CLIENT_SECRET), 'content-type': 'application/json' },
-    body: JSON.stringify({ key }),
+    body: JSON.stringify({ key, for_client: APP_CLIENT_ID }), // 绑定了别的 client 的 Key 会是 active: false
   })
   if (!res.ok) throw new Error('introspect ' + res.status) // 401/403/429：别重试，查配置或等一会儿
   const value = await res.json() // { active, perms, sub, tenant_id, client_id, ... }
@@ -102,7 +102,7 @@ async function checkKey(key) {
 
 const info = await checkKey(key)
 if (!info.active || !info.perms.includes('upload:images')) return new Response('forbidden', { status: 403 })</code></pre>
-        <p><code>active: false</code> 不带原因（不存在、撤销、过期、用户没权限了都一样），直接拒绝，不要重试。个人 Key 的 <code>perms</code> 是 Key 的 scopes 和本人当前权限的交集，<code>sub</code> 是这个人在你租户里的 id；服务 Key 没有 <code>sub</code>。<code>client_id</code> 不为空时，这个 Key 只给那个 client 用。撤销时会发 <code>api_key.revoked</code> Webhook，可以用来提前清缓存。</p>
+        <p><code>active: false</code> 不带原因（不存在、撤销、过期、用户没权限了都一样），直接拒绝，不要重试。个人 Key 的 <code>perms</code> 是 Key 的 scopes 和本人当前权限的交集，<code>sub</code> 是这个人在你租户里的 id；服务 Key 没有 <code>sub</code>。绑定了某个 client 的 Key，请求里带上 <code>for_client</code> 就由 SSO 比对，不带就自己比对返回的 <code>client_id</code>。撤销时会发 <code>api_key.revoked</code> Webhook，可以用来提前清缓存。</p>
       </section>
 
       <section id="migration">

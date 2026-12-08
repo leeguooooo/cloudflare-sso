@@ -52,7 +52,9 @@ const authenticateCaller = async (event: Parameters<typeof requestIp>[0], body: 
 }
 
 /**
- * POST /api/keys/introspect { key } — an app's backend checks an API key a caller presented.
+ * POST /api/keys/introspect { key, for_client? } — an app's backend checks an API key a caller presented.
+ * `for_client` (public client_id of the app the key is being used on): a key bound to another client
+ * of the tenant is then inactive. Without it the app compares `client_id` itself.
  * `{ active: false }` for anything unusable (unknown, wrong secret, revoked, expired, another
  * tenant's key, owner without access), with no reason. Otherwise
  * `{ active: true, key_id, kind, tenant_id, client_id, sub, gaid, perms, scopes, name, expires_at }`;
@@ -63,11 +65,16 @@ export default defineEventHandler(async (event) => {
   const body = ((await readBody(event).catch(() => ({}))) || {}) as Record<string, unknown>
   const caller = await authenticateCaller(event, body)
 
-  if ((await countRateEvents(event, 'keys_introspect_fail', caller.clientId, WINDOW_SECONDS)) >= MAX_KEY_FAILURES) {
-    setResponseHeader(event, 'retry-after', String(WINDOW_SECONDS))
-    throw createError({ statusCode: 429, statusMessage: 'Too many invalid keys, try again later' })
+  const forClient = typeof body.for_client === 'string' && body.for_client.trim() ? body.for_client.trim() : null
+  const { result, failure } = await introspectApiKey(event, body.key, caller.tenantId, requestIp(event) || '', forClient)
+  // Only bad keys are limited, and only after the lookup: someone spraying junk keys through an
+  // app must not lock out the valid keys that app checks.
+  if (failure) {
+    if ((await countRateEvents(event, 'keys_introspect_fail', caller.clientId, WINDOW_SECONDS)) >= MAX_KEY_FAILURES) {
+      setResponseHeader(event, 'retry-after', String(WINDOW_SECONDS))
+      throw createError({ statusCode: 429, statusMessage: 'Too many invalid keys, try again later' })
+    }
+    await recordRateEvent(event, 'keys_introspect_fail', caller.clientId)
   }
-  const { result, failure } = await introspectApiKey(event, body.key, caller.tenantId, requestIp(event) || '')
-  if (failure) await recordRateEvent(event, 'keys_introspect_fail', caller.clientId)
   return result
 })
