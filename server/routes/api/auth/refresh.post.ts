@@ -6,7 +6,8 @@ import { ensureClientManagementSchema } from '../../../utils/identity'
 import { writeAuditLog } from '../../../utils/audit'
 
 export default defineEventHandler(async (event) => {
-  const body = (await readBody(event).catch(() => ({}))) as { refresh_token?: string }
+  // A cookie-only refresh may have no body at all (readBody resolves undefined then).
+  const body = ((await readBody(event).catch(() => ({}))) || {}) as { refresh_token?: string }
   const refreshToken = body.refresh_token || getCookie(event, 'sso_refresh_token')
   if (!refreshToken) throw createError({ statusCode: 400, statusMessage: 'refresh_token required' })
 

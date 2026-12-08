@@ -27,6 +27,7 @@ export const WEBHOOK_EVENTS = [
   'account.sessions_revoked',
   'account.mfa_reset',
   'entitlement.changed',
+  'access.changed',
 ] as const
 export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number] | 'webhook.ping'
 
@@ -292,6 +293,26 @@ export const emitAccountEvent = async (
     }
   } catch (error) {
     console.warn('account webhook emit failed', { type: input.type, error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+/**
+ * A tenant user's roles or permissions changed (granted or revoked). Apps drop whatever they
+ * cached for this `sub` and re-read /userinfo or refresh; the next token carries the change anyway.
+ */
+export const emitAccessChanged = async (event: H3Event, input: { tenantId: string; userId: string; data?: Record<string, unknown> }) => {
+  try {
+    const row = await getDb(event)
+      .prepare(`SELECT global_account_id FROM users WHERE id = ?`)
+      .bind(input.userId)
+      .first<{ global_account_id?: string | null }>()
+    await emitTenantEvent(event, {
+      tenantId: input.tenantId,
+      type: 'access.changed',
+      data: { sub: input.userId, tenant_id: input.tenantId, global_account_id: row?.global_account_id || null, ...(input.data || {}) },
+    })
+  } catch (error) {
+    console.warn('access webhook emit failed', { error: error instanceof Error ? error.message : String(error) })
   }
 }
 

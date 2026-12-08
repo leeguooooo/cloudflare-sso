@@ -49,6 +49,7 @@ Nuxt 4 + Cloudflare Pages + D1/KV/Workers 的单仓 SSO。提供 OAuth2/OIDC Pro
 - 注销：`GET /logout?id_token_hint=…&post_logout_redirect_uri=…&state=…`，回跳地址必须与该 client 某个已注册 `redirect_uri` 同源；或者 `POST /revoke` 吊销 refresh/access token。
 - `/userinfo` 会检查会话是否仍有效：用户登出或会话被吊销后，用 `/userinfo` 校验的应用立刻感知。
 - 超级管理员：`SUPER_ADMIN_EMAILS`（逗号分隔，在 `[vars]`）里的账号，只要账号邮箱已验证（点过验证邮件，或绑定的 Google / GitHub / Apple 确认了同一个邮箱）且账号正常，在每个租户都是管理员：每次签发 token（任意登录方式、refresh）和 `/userinfo` 都加上 `admin`、`super_admin` 角色和该租户全部权限，带 `sa: true`；后台的租户管理员校验对它跨租户放行（仍须用账号中心的 client 登录）。只注册了这个邮箱但没验证的账号不算。每个会话第一次签发时记审计 `auth.super_admin`。
+- **权限变化即时生效，不需要重新登录**：每次 refresh（`/token` 的 `refresh_token`、`/api/auth/refresh`）和每次 `/userinfo` 都从数据库重新算 `roles` / `perms` / `sa`，不从旧 token 或会话里抄。已签发的 access token 在过期前（`ACCESS_TOKEN_TTL_SECONDS`，600 秒）还是旧快照，所以接入方：不要把角色权限冻结进自己的长期会话（本地会话只存身份）；权限最多缓存 60 秒（按会话），过期就 refresh 或调 `/userinfo`；遇到 403 立刻 refresh / 重查 `/userinfo` 一次再重试；订阅 `access.changed` 可以立刻清缓存
 - 签名 key 用 `kid` 区分，验签方请按 `kid` 从 `/jwks.json` 取 key，并在遇到未知 `kid` 时重新拉取 JWKS。
 
 ## 接入方的用户标识（canonical principal）
@@ -69,9 +70,10 @@ App 后端验完 access token 后只认这几个 claim：
 
 事件 Webhook（App 后端订阅自己用户的变化，不用轮询）：
 - 后台 `/admin/webhooks` 或 `POST /api/admin/webhooks { tenant_id, action: create, url, events }` 注册 https 地址；创建和 `rotate_secret` 时返回签名密钥，只出现这一次
-- 事件：`account.suspended` / `account.restored` / `account.deleted` / `account.merged` / `account.sessions_revoked` / `account.mfa_reset` / `entitlement.changed`（另有测试用的 `webhook.ping`）。请求体 `{ id, type, created, tenant_id, data: { sub, global_account_id, … } }`，`sub` 是该 App 租户里的用户 id
+- 事件：`account.suspended` / `account.restored` / `account.deleted` / `account.merged` / `account.sessions_revoked` / `account.mfa_reset` / `entitlement.changed` / `access.changed`（另有测试用的 `webhook.ping`）。请求体 `{ id, type, created, tenant_id, data: { sub, global_account_id, … } }`，`sub` 是该 App 租户里的用户 id
 - 校验：`X-Leeguoo-Signature: t=<unix>,v1=<hex>`，v1 = HMAC-SHA256(密钥, `"<t>.<原始请求体>"`)；拒绝太旧的 t，按 `X-Leeguoo-Delivery` 去重（重试用同一个 id）
 - 非 2xx 会在 5 分钟、30 分钟、2 小时、12 小时、24 小时后重试（由每 30 分钟的对账任务执行），之后标为 failed，可在后台手动重发。签名密钥加密存放，需要 secret `MFA_SECRET_KEY` 或 `PASSWORD_PEPPER_V2`
+- `access.changed`：`POST /api/access/assign { user_id, role_id, client_id?, action: assign | revoke }` 真的改了某用户的角色时发，`data: { sub, tenant_id, global_account_id, role_id, change }`；App 收到后丢掉这个 `sub` 缓存的角色权限即可。超管名单（环境变量）变化不发事件，靠下面的「权限变化即时生效」
 - 这是通知；账号合并、删除时阻塞调用的 `ACCOUNT_HOOK_URLS` 保持不变
 
 旧登录路径下线（各 App 自己的 header 身份、KV 会话、本地 cookie）：

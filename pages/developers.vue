@@ -50,6 +50,7 @@ POST {{ issuer }}/token
             <tr><td><code>aud</code></td><td>client，必须是你的</td></tr>
             <tr><td><code>gaid</code></td><td>全局账号 id，跨 App 关联用，不要当主键</td></tr>
             <tr><td><code>roles</code> / <code>perms</code></td><td>该租户里的角色和权限</td></tr>
+            <tr><td colspan="2">角色权限变了不用重新登录：每次 refresh 和 <code>/userinfo</code> 都重新计算。本地会话只存身份，权限最多缓存 60 秒，遇到 403 先 refresh 或重查 <code>/userinfo</code> 一次再重试。</td></tr>
             <tr><td><code>sa</code></td><td>超级管理员时为 <code>true</code>。超管在每个租户都带 <code>admin</code>、<code>super_admin</code> 角色和该租户定义的全部权限，<code>/userinfo</code> 一致，按 <code>roles</code> / <code>perms</code> 鉴权即可</td></tr>
             <tr><td><code>sid</code></td><td>会话；要立刻感知退出就调 <code>/userinfo</code></td></tr>
           </tbody>
@@ -68,7 +69,7 @@ Authorization: Bearer &lt;用户的 access token，或带 billing:entitlements.r
 
       <section id="webhooks">
         <h2>5. Webhook</h2>
-        <p>在后台「Webhooks」登记 https 地址，用户被停用、删除、合并、全部登出、两步验证被重置或会员变化时会收到通知。用创建时给的密钥校验：</p>
+        <p>在后台「Webhooks」登记 https 地址，用户被停用、删除、合并、全部登出、两步验证被重置、会员变化或角色权限变化（<code>access.changed</code>）时会收到通知。用创建时给的密钥校验：</p>
         <pre><code>// Node / Workers
 const [t, v1] = header('x-leeguoo-signature').split(',').map((p) =&gt; p.split('=')[1])
 if (Math.abs(Date.now() / 1000 - Number(t)) &gt; 300) reject()
