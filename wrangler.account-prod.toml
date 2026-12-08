@@ -16,6 +16,8 @@ PASSWORD_PEPPER = "change-me"
 ACCESS_TOKEN_TTL_SECONDS = "600"
 REFRESH_TOKEN_TTL_SECONDS = "1209600"
 DEFAULT_CLIENT_ID = "misonote-app-web"
+# Super admins: admin with every permission in every tenant, once the account's email is verified (server/utils/super-admin.ts).
+SUPER_ADMIN_EMAILS = "leeguooooo@gmail.com"
 
 OAUTH_GOOGLE_CLIENT_ID = "9266088847-8oauoaula4i2shtmt3pnlt9av22p0e8h.apps.googleusercontent.com"
 OAUTH_GOOGLE_REDIRECT_URI = ""

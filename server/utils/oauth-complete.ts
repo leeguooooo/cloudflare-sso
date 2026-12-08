@@ -22,7 +22,7 @@ import { syntheticAppleEmail } from './apple'
 import { syntheticWechatEmail } from './wechat'
 import { writeAuditLog } from './audit'
 import { issueTokens } from './auth'
-import { ensureAccountEmailSchema } from './account-email'
+import { accountEmailVerified } from './account-email'
 import { randomId } from './crypto'
 import { hashAccountPassword } from './password'
 import { getDb, getEnv } from './env'
@@ -206,24 +206,8 @@ export const upsertIdentity = async (event: H3Event, globalAccountId: string, pr
   return id
 }
 
-/** True once the user clicked a verification link, or a linked provider vouched for the account's email. */
-export const accountEmailVerified = async (event: H3Event, globalAccountId: string) => {
-  await ensureAccountEmailSchema(event)
-  const row = await getDb(event)
-    .prepare(
-      `SELECT 1 AS ok FROM global_accounts ga
-       WHERE ga.id = ? AND (
-         ga.email_verified_at IS NOT NULL
-         OR EXISTS (
-           SELECT 1 FROM global_external_identities gei
-           WHERE gei.global_account_id = ga.id AND gei.email_verified = 1 AND lower(gei.email) = lower(ga.email)
-         )
-       )`,
-    )
-    .bind(globalAccountId)
-    .first<{ ok: number }>()
-  return Boolean(row?.ok)
-}
+/** Lives in account-email.ts (auth.ts needs it without importing this module); re-exported for existing callers. */
+export { accountEmailVerified }
 
 /**
  * Registration does not verify email, so anyone could have registered this address with a

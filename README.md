@@ -48,6 +48,7 @@ Nuxt 4 + Cloudflare Pages + D1/KV/Workers 的单仓 SSO。提供 OAuth2/OIDC Pro
 - Refresh token 每次刷新都会轮换；旧 token 在轮换 30 秒后再被使用视为重放，整个会话会被吊销。会话绝对寿命 `SESSION_MAX_AGE_SECONDS`（默认一年）。
 - 注销：`GET /logout?id_token_hint=…&post_logout_redirect_uri=…&state=…`，回跳地址必须与该 client 某个已注册 `redirect_uri` 同源；或者 `POST /revoke` 吊销 refresh/access token。
 - `/userinfo` 会检查会话是否仍有效：用户登出或会话被吊销后，用 `/userinfo` 校验的应用立刻感知。
+- 超级管理员：`SUPER_ADMIN_EMAILS`（逗号分隔，在 `[vars]`）里的账号，只要账号邮箱已验证（点过验证邮件，或绑定的 Google / GitHub / Apple 确认了同一个邮箱）且账号正常，在每个租户都是管理员：每次签发 token（任意登录方式、refresh）和 `/userinfo` 都加上 `admin`、`super_admin` 角色和该租户全部权限，带 `sa: true`；后台的租户管理员校验对它跨租户放行（仍须用账号中心的 client 登录）。只注册了这个邮箱但没验证的账号不算。每个会话第一次签发时记审计 `auth.super_admin`。
 - 签名 key 用 `kid` 区分，验签方请按 `kid` 从 `/jwks.json` 取 key，并在遇到未知 `kid` 时重新拉取 JWKS。
 
 ## 接入方的用户标识（canonical principal）
@@ -63,6 +64,7 @@ App 后端验完 access token 后只认这几个 claim：
 | `gaid` | 全局账号 id，同一个人在所有 App 都相同 | 只用于跨 App 关联（例如统一会员），不要当本 App 主键 |
 | `aud` | 签发给哪个 client | 必须是本 App 的 client |
 | `roles` / `perms` | 该租户里的角色和权限 | 管理功能鉴权 |
+| `sa` | 超级管理员时为 `true`（否则没有这个 claim） | 一般不用看：超管的 `roles` 已含 `admin`、`super_admin`，`perms` 已含本租户定义的全部权限加 `manage:users`、`manage:admin`，`/userinfo` 返回同样的 `roles` / `perms` / `sa` |
 | `sid` | 会话 id | 想立刻感知登出就调 `/userinfo` |
 
 事件 Webhook（App 后端订阅自己用户的变化，不用轮询）：

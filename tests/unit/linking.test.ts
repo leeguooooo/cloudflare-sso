@@ -97,7 +97,7 @@ describe('merge statements', () => {
     expect(identities).toBeGreaterThanOrEqual(0)
     expect(identities).toBeLessThan(del)
     expect(del).toBeLessThan(adopt) // email is freed before `to` takes it
-    expect(stmts[adopt].params).toEqual(['b@x.com', 'hashB', 50, 'A'])
+    expect(stmts[adopt].params).toEqual(['b@x.com', 'hashB', null, 50, 'A'])
     expect(sql.at(-1)).toContain("status = 'done'")
   })
 

@@ -5,6 +5,8 @@ import { signJwt } from './jwt'
 import { oncePerDb } from './schema-once'
 import { flattenPermissions, RoleWithPermissions } from './access'
 import { grantSignupTrialSafely } from './trials'
+import { effectiveGrants } from './super-admin'
+import { writeAuditLog } from './audit'
 
 export type BasicUser = {
   id: string
@@ -71,8 +73,16 @@ const signTokenPair = async (
 ) => {
   const env = getEnv(event)
   const accessTtl = Number(env.ACCESS_TOKEN_TTL_SECONDS || 600)
-  const roleIds = options.roles?.map((r) => r.name) || []
-  const permissions = options.roles ? flattenPermissions(options.roles) : []
+  // Super admins (super-admin.ts) carry admin + every tenant permission, on every grant type.
+  const grants = await effectiveGrants(
+    event,
+    user,
+    options.roles?.map((r) => r.name) || [],
+    options.roles ? flattenPermissions(options.roles) : [],
+  )
+  const roleIds = grants.roles
+  const permissions = grants.perms
+  const sa = grants.superAdmin || undefined
   const signOptions = {
     expiresInSeconds: accessTtl,
     issuer: getIssuer(event, env),
@@ -91,6 +101,7 @@ const signTokenPair = async (
       token_use: 'access',
       roles: roleIds,
       perms: permissions,
+      sa,
       auth_time: options.authTime,
     },
     signOptions,
@@ -108,13 +119,14 @@ const signTokenPair = async (
       scope,
       token_use: 'id',
       roles: roleIds,
+      sa,
       auth_time: options.authTime,
       nonce: options.nonce || undefined,
     },
     signOptions,
   )
 
-  return { accessToken, idToken, accessTokenExpiresIn: accessTtl }
+  return { accessToken, idToken, accessTokenExpiresIn: accessTtl, superAdmin: grants.superAdmin }
 }
 
 export const issueTokens = async (
@@ -155,6 +167,15 @@ export const issueTokens = async (
   // Every sign-in into a tenant ends here, so this is where a tenant's first-use trial is granted.
   await grantSignupTrialSafely(event, user)
   const signed = await signTokenPair(event, user, client, scope, sessionId, { ...options, authTime })
+  // Once per session: refreshes keep the elevation without logging it again.
+  if (signed.superAdmin) {
+    await writeAuditLog(event, {
+      tenantId: user.tenant_id,
+      userId: user.id,
+      action: 'auth.super_admin',
+      payload: { session_id: sessionId, client_id: client.client_id || client.id, global_account_id: user.global_account_id || null },
+    })
+  }
   return {
     sessionId,
     ...signed,

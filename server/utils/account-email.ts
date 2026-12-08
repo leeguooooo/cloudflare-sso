@@ -37,6 +37,30 @@ const accountEmailSchema = oncePerDb(async (db) => {
 })
 
 export const ensureAccountEmailSchema = (event: H3Event) => accountEmailSchema(getDb(event))
+/** Same, for code that only holds the database (account merge). */
+export const ensureAccountEmailSchemaDb = (db: D1Database) => accountEmailSchema(db)
+
+/**
+ * Whether the account's current email is proven: verified by mail link, or vouched for by a
+ * linked provider identity for that same address. Registration alone never proves it.
+ */
+export const accountEmailVerified = async (event: H3Event, globalAccountId: string) => {
+  await ensureAccountEmailSchema(event)
+  const row = await getDb(event)
+    .prepare(
+      `SELECT 1 AS ok FROM global_accounts ga
+       WHERE ga.id = ? AND (
+         ga.email_verified_at IS NOT NULL
+         OR EXISTS (
+           SELECT 1 FROM global_external_identities gei
+           WHERE gei.global_account_id = ga.id AND gei.email_verified = 1 AND lower(gei.email) = lower(ga.email)
+         )
+       )`,
+    )
+    .bind(globalAccountId)
+    .first<{ ok: number }>()
+  return Boolean(row?.ok)
+}
 
 /** Issues a single-use token; earlier unused tokens of the same purpose stop working. */
 export const issueEmailToken = async (event: H3Event, globalAccountId: string, purpose: EmailTokenPurpose, newEmail?: string) => {

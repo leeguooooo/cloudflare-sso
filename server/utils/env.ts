@@ -31,6 +31,8 @@ type EnvBindings = {
   DEFAULT_CLIENT_ID?: string
   /** Extra comma-separated client ids (besides DEFAULT_CLIENT_ID) whose tokens may use the admin APIs. */
   ADMIN_CLIENT_IDS?: string
+  /** Comma-separated emails of super admins: admin with every permission in every tenant (see super-admin.ts). */
+  SUPER_ADMIN_EMAILS?: string
   /** Tenant whose admins may bootstrap apps; defaults to the tenant of DEFAULT_CLIENT_ID. */
   PLATFORM_TENANT_ID?: string
   /** Absolute session lifetime regardless of refreshes (default one year). */

@@ -2,6 +2,7 @@ import { createError, getRequestHeader, getRequestURL, H3Event } from 'h3'
 import { verifyJwt } from './jwt'
 import { getDb, getEnv } from './env'
 import { resolveDefaultClientId } from './default-client'
+import { isSuperAdminAccount } from './super-admin'
 
 export type AccessPrincipal = {
   sub: string
@@ -89,6 +90,11 @@ export const adminClientIds = (event: H3Event) => {
 const isAdminPrincipal = (principal: AccessPrincipal) =>
   principal.roles.includes('admin') || principal.perms.includes('manage:users') || principal.perms.includes('manage:admin')
 
+const isSuperAdminPrincipal = async (event: H3Event, principal: AccessPrincipal) =>
+  !principal.clientOnly &&
+  principal.payload.sa === true &&
+  isSuperAdminAccount(event, typeof principal.payload.gaid === 'string' ? principal.payload.gaid : null)
+
 const requireAdminAudience = (event: H3Event, principal: AccessPrincipal) => {
   if (!principal.aud || !adminClientIds(event).has(principal.aud)) {
     throw createError({ statusCode: 403, statusMessage: 'Sign in through the account center for admin access' })
@@ -105,7 +111,9 @@ export const requireTenantAdmin = async (event: H3Event, tenantId: string): Prom
     throw createError({ statusCode: 403, statusMessage: 'Admin role required' })
   }
   // Platform admins run every app's tenant from one console; everyone else stays in their own.
-  if (principal.tid !== tenantId && principal.tid !== (await platformTenantId(event))) {
+  // A super admin is admin of every tenant, whichever admin client's tenant the token is for;
+  // the claim is re-checked against the account so removing someone from the list takes effect now.
+  if (principal.tid !== tenantId && principal.tid !== (await platformTenantId(event)) && !(await isSuperAdminPrincipal(event, principal))) {
     throw createError({ statusCode: 403, statusMessage: 'Tenant mismatch' })
   }
   return principal

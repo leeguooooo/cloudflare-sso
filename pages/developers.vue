@@ -50,6 +50,7 @@ POST {{ issuer }}/token
             <tr><td><code>aud</code></td><td>client，必须是你的</td></tr>
             <tr><td><code>gaid</code></td><td>全局账号 id，跨 App 关联用，不要当主键</td></tr>
             <tr><td><code>roles</code> / <code>perms</code></td><td>该租户里的角色和权限</td></tr>
+            <tr><td><code>sa</code></td><td>超级管理员时为 <code>true</code>。超管在每个租户都带 <code>admin</code>、<code>super_admin</code> 角色和该租户定义的全部权限，<code>/userinfo</code> 一致，按 <code>roles</code> / <code>perms</code> 鉴权即可</td></tr>
             <tr><td><code>sid</code></td><td>会话；要立刻感知退出就调 <code>/userinfo</code></td></tr>
           </tbody>
         </table>

@@ -3,6 +3,7 @@ import { getDb } from '../utils/env'
 import { getUserRolesForClient, flattenPermissions } from '../utils/access'
 import { requireAccessPrincipal } from '../utils/guard'
 import { accountEmailVerified } from '../utils/oauth-complete'
+import { effectiveGrants } from '../utils/super-admin'
 
 export default defineEventHandler(async (event) => {
   // Also rejects tokens whose session was signed out or revoked, so connected apps that
@@ -60,7 +61,8 @@ export default defineEventHandler(async (event) => {
     : null
   const roles = client ? await getUserRolesForClient(event, user.id, user.tenant_id, client.id) : []
   const emailVerified = user.global_account_id ? await accountEmailVerified(event, user.global_account_id) : false
-  const perms = flattenPermissions(roles)
+  // Same rule as the tokens (auth.ts signTokenPair): super admins report admin + every tenant permission.
+  const grants = await effectiveGrants(event, user, roles.map((r) => r.name), flattenPermissions(roles))
   const externalProfile = (() => {
     if (!user.profile_json) return {}
     try {
@@ -98,7 +100,8 @@ export default defineEventHandler(async (event) => {
     picture: profileAvatar,
     /** Deprecated alias of `picture`, kept for existing clients. */
     avatar_url: profileAvatar,
-    roles: roles.map((r) => r.name),
-    perms,
+    roles: grants.roles,
+    perms: grants.perms,
+    sa: grants.superAdmin || undefined,
   }
 })

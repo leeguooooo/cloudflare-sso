@@ -29,6 +29,7 @@ import { callAccountHooks, type HookResult } from './account-hooks'
 import { emitAccountEvent } from './webhooks'
 import { hasAdminRole, listExistingTables } from './account-deletion'
 import { getDb } from './env'
+import { ensureAccountEmailSchemaDb } from './account-email'
 import { ensureGlobalIdentitySchema } from './identity'
 
 export const MERGE_PROPOSAL_TTL_SECONDS = 30 * 60
@@ -57,6 +58,8 @@ export type MergeAccountRow = {
   password_set?: number | null
   display_name?: string | null
   avatar_url?: string | null
+  /** When `email` was proven (account-email.ts); travels with the email when a merge adopts it. */
+  email_verified_at?: number | null
 }
 
 export type TenantUserRow = { id: string; tenant_id: string }
@@ -132,8 +135,9 @@ export const buildIssuerMergeStatements = (input: {
   if (adopt) {
     push(
       'global_accounts',
-      `UPDATE global_accounts SET email = ?, password_hash = ?, password_set = 1, updated_at = ? WHERE id = ?`,
-      [from.email, from.password_hash, nowSeconds, to.id],
+      // The kept account's verification was for its old address: the adopted one keeps its own status.
+      `UPDATE global_accounts SET email = ?, password_hash = ?, password_set = 1, email_verified_at = ?, updated_at = ? WHERE id = ?`,
+      [from.email, from.password_hash, from.email_verified_at ?? null, nowSeconds, to.id],
     )
   }
   push(
@@ -199,11 +203,15 @@ export const isProposalActionable = (proposal: Pick<MergeProposal, 'status' | 'e
   return false
 }
 
-const loadAccount = (db: D1Database, id: string) =>
-  db
-    .prepare(`SELECT id, email, password_hash, password_set, display_name, avatar_url, created_at FROM global_accounts WHERE id = ?`)
+const loadAccount = async (db: D1Database, id: string) => {
+  await ensureAccountEmailSchemaDb(db)
+  return db
+    .prepare(
+      `SELECT id, email, password_hash, password_set, display_name, avatar_url, email_verified_at, created_at FROM global_accounts WHERE id = ?`,
+    )
     .bind(id)
     .first<MergeAccountRow & { created_at: number }>()
+}
 
 const loadUsers = async (db: D1Database, gaid: string) =>
   ((await db.prepare(`SELECT id, tenant_id FROM users WHERE global_account_id = ?`).bind(gaid).all<TenantUserRow>()).results || [])
