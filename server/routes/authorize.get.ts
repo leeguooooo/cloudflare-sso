@@ -1,7 +1,8 @@
-import { createError, defineEventHandler, deleteCookie, getCookie, getQuery, getRequestHeader, getRequestIP, getRequestURL, H3Event, sendRedirect } from 'h3'
+import { createError, defineEventHandler, getCookie, getQuery, getRequestHeader, getRequestIP, getRequestURL, H3Event, sendRedirect } from 'h3'
 import { assertUserActive, ensureSessionSchema, getSessionByRefreshToken } from '../utils/auth'
 import { getDb } from '../utils/env'
-import { ensureClientManagementSchema } from '../utils/identity'
+import { ensureClientManagementSchema, provisionTenantUserForGlobalAccount } from '../utils/identity'
+import { writeAuditLog } from '../utils/audit'
 import { nowInSeconds, randomId } from '../utils/crypto'
 import { normalizeRedirectUriForMatch } from '../utils/redirect-uri'
 
@@ -88,15 +89,43 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // The session cookie is shared across every client on this host, so a user who last
-  // signed in through another tenant's client arrives here with a foreign session.
-  // Accounts are global (per-tenant users are provisioned on login), so treat this as
-  // "not signed in for this client" and re-authenticate instead of dead-ending.
-  let tenantSwitch = false
+  // The session cookie is shared by every client on this host, so a user who last signed in
+  // through another tenant's client arrives with that tenant's session. Accounts are global:
+  // carry the same account into this client's tenant (provisioning its user there, as every
+  // sign-in does) instead of asking for the password again. The cookie is left alone, so the
+  // other app keeps working too. prompt=login / max_age below still force a fresh sign-in.
+  let switchedFrom: { tenantId: string; userId: string; globalAccountId: string; created: boolean } | null = null
+  let switchFailed = false
   if (userId && tenantId && tenantId !== client.tenant_id) {
-    userId = ''
-    tenantId = ''
-    tenantSwitch = true
+    const account = await db
+      .prepare(
+        `SELECT ga.id, ga.email, ga.locale, ga.status FROM users u JOIN global_accounts ga ON ga.id = u.global_account_id WHERE u.id = ?`,
+      )
+      .bind(userId)
+      .first<{ id: string; email: string; locale?: string | null; status?: string | null }>()
+    let provisioned: Awaited<ReturnType<typeof provisionTenantUserForGlobalAccount>> | null = null
+    if (account && (account.status || 'active') === 'active') {
+      try {
+        provisioned = await provisionTenantUserForGlobalAccount(event, {
+          tenantId: client.tenant_id,
+          globalAccountId: account.id,
+          email: account.email,
+          locale: account.locale || 'en',
+        })
+      } catch (error) {
+        console.warn('tenant switch provisioning failed', { client_id: clientId, error: String((error as Error)?.message || error) })
+      }
+    }
+    if (account && provisioned) {
+      switchedFrom = { tenantId, userId, globalAccountId: account.id, created: provisioned.created }
+      userId = provisioned.user.id
+      tenantId = client.tenant_id
+    } else {
+      // No account to carry over (unbound legacy user, disabled account, provisioning conflict).
+      userId = ''
+      tenantId = ''
+      switchFailed = true
+    }
   }
 
   const tooOld = maxAge !== undefined && authTime > 0 && nowInSeconds() - authTime > maxAge
@@ -105,18 +134,30 @@ export default defineEventHandler(async (event) => {
       // Silent probe: never touch the session, it still belongs to another live client.
       return fail('login_required', 'User is not signed in')
     }
-    if (tenantSwitch) {
-      // Interactive re-auth: drop the foreign session so the login page cannot silently
-      // resume it and bounce right back here.
-      deleteCookie(event, 'sso_refresh_token', { path: '/' })
-    }
-    return loginRedirect(event, clientId, tenantSwitch || (Boolean(userId) && (prompts.has('login') || tooOld)))
+    // reauth=1 stops the login page from silently resuming the cookie's session, which would
+    // only bounce back here: after a failed switch, or when prompt=login / max_age demand it.
+    return loginRedirect(event, clientId, switchFailed || (Boolean(userId) && (prompts.has('login') || tooOld)))
   }
 
   try {
     await assertUserActive(event, userId)
   } catch {
     return fail('access_denied', 'User inactive')
+  }
+
+  if (switchedFrom) {
+    await writeAuditLog(event, {
+      tenantId,
+      userId,
+      action: 'auth.tenant_switch',
+      payload: {
+        client_id: clientId,
+        global_account_id: switchedFrom.globalAccountId,
+        from_tenant_id: switchedFrom.tenantId,
+        from_user_id: switchedFrom.userId,
+        provisioned_created: switchedFrom.created,
+      },
+    })
   }
 
   const code = randomId(32)

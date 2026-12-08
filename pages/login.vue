@@ -556,8 +556,9 @@ onMounted(() => {
     success.value = false
   }
 
-  // /authorize sends reauth=1 when the stored session belongs to another tenant's client:
-  // resuming it would just bounce back to /authorize forever.
+  // /authorize sends reauth=1 when the stored session cannot be used for that client (prompt=login,
+  // max_age, or an account that could not be carried into the client's tenant): resuming it would
+  // just bounce back to /authorize forever. Another tenant's session alone is carried over there.
   const reauth = route.query.reauth === '1'
   if (reauth) {
     localStorage.removeItem('sso_access_token')
