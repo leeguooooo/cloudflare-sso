@@ -128,6 +128,8 @@
           <AccountShareSection v-else-if="activeNav === 'share'" />
 
           <AccountBillingSection v-else-if="activeNav === 'billing'" />
+
+          <AccountApiKeysSection v-else-if="activeNav === 'apikeys'" />
         </UiCard>
 
         <p v-if="notice" class="notice-text">{{ notice }}</p>

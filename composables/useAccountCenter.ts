@@ -5,7 +5,7 @@ import type { InjectionKey } from 'vue'
  * it; each section component under components/account/ injects it with useAccountCenter().
  */
 
-export type AccountSection = 'home' | 'profile' | 'security' | 'password' | 'linked' | 'privacy' | 'share' | 'billing'
+export type AccountSection = 'home' | 'profile' | 'security' | 'password' | 'linked' | 'privacy' | 'share' | 'billing' | 'apikeys'
 
 export type QuickPanel = 'sessions' | 'activity'
 
@@ -162,6 +162,7 @@ const createAccountCenter = () => {
     'privacy',
     'share',
     'billing',
+    'apikeys',
   ]
 
   const config = useRuntimeConfig()
@@ -216,6 +217,7 @@ const createAccountCenter = () => {
     { key: 'privacy', label: tr('数据和隐私设置', 'Data & privacy'), icon: '◌', color: '#ccb3f7' },
     { key: 'share', label: tr('用户和分享', 'People & sharing'), icon: '◔', color: '#f6b2de' },
     { key: 'billing', label: tr('付费和订阅', 'Payments & subscriptions'), icon: '▣', color: '#f7c089' },
+    { key: 'apikeys', label: tr('API 密钥', 'API keys'), icon: '⚿', color: '#c9d3a5' },
   ])
 
   const quickActions = computed<Array<{ label: string; section: AccountSection; panel?: QuickPanel }>>(() => [
@@ -271,6 +273,7 @@ const createAccountCenter = () => {
     if (activeNav.value === 'privacy') return tr('数据和隐私设置', 'Data & privacy')
     if (activeNav.value === 'share') return tr('用户和分享', 'People & sharing')
     if (activeNav.value === 'billing') return tr('付费和订阅', 'Payments & subscriptions')
+    if (activeNav.value === 'apikeys') return tr('API 密钥', 'API keys')
     return tr('账户概览', 'Account overview')
   })
 
@@ -282,6 +285,7 @@ const createAccountCenter = () => {
     if (activeNav.value === 'privacy') return tr('下载账号信息，或永久删除账号。', 'Download your account data, or permanently delete your account.')
     if (activeNav.value === 'share') return tr('查看跨应用会话和访问范围。', 'See your sessions and access across apps.')
     if (activeNav.value === 'billing') return tr('查看订阅与权益状态。', 'See your subscriptions and entitlements.')
+    if (activeNav.value === 'apikeys') return tr('给脚本和工具用的密钥，权限不超过你在该应用里的权限。', 'Keys for scripts and tools, limited to what you can do in that app.')
     return tr('同一邮箱一次登录，可自动开通到不同应用租户。', 'Sign in once with one email and get access to every app tenant.')
   })
 

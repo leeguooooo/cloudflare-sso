@@ -103,4 +103,21 @@ export const consumeRateLimit = async (event: H3Event, bucket: string, key: stri
   }
 }
 
+/** Hits recorded for `bucket`/`key` inside the window (no write). Pair with recordRateEvent to count only failures. */
+export const countRateEvents = async (event: H3Event, bucket: string, key: string, windowSeconds: number) => {
+  const db = getDb(event)
+  await rateEventsSchema(db)
+  const row = await db
+    .prepare(`SELECT count(*) AS n FROM rate_events WHERE bucket = ? AND key = ? AND created_at > ?`)
+    .bind(bucket, key, nowInSeconds() - windowSeconds)
+    .first<{ n: number }>()
+  return Number(row?.n || 0)
+}
+
+export const recordRateEvent = async (event: H3Event, bucket: string, key: string) => {
+  const db = getDb(event)
+  await rateEventsSchema(db)
+  await db.prepare(`INSERT INTO rate_events (bucket, key, created_at) VALUES (?, ?, ?)`).bind(bucket, key, nowInSeconds()).run()
+}
+
 export const requestIp = clientIp

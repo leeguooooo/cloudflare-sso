@@ -118,6 +118,8 @@ export const buildIssuerMergeStatements = (input: {
 
   push('global_external_identities', `UPDATE global_external_identities SET global_account_id = ? WHERE global_account_id = ?`, [to.id, from.id])
   push('api_keys', `UPDATE api_keys SET global_account_id = ? WHERE global_account_id = ?`, [to.id, from.id])
+  // Personal SSO API keys follow their owner; their permissions are re-derived from the kept account.
+  push('sso_api_keys', `UPDATE sso_api_keys SET owner_global_account_id = ? WHERE owner_global_account_id = ?`, [to.id, from.id])
   // The other account's passkeys keep working: they now sign in to the kept account.
   push('passkeys', `UPDATE passkeys SET global_account_id = ? WHERE global_account_id = ?`, [to.id, from.id])
   push('account_preferences', `DELETE FROM account_preferences WHERE global_account_id = ?`, [from.id])

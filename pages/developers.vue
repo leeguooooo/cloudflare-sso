@@ -69,7 +69,7 @@ Authorization: Bearer &lt;用户的 access token，或带 billing:entitlements.r
 
       <section id="webhooks">
         <h2>5. Webhook</h2>
-        <p>在后台「Webhooks」登记 https 地址，用户被停用、删除、合并、全部登出、两步验证被重置、会员变化或角色权限变化（<code>access.changed</code>）时会收到通知。用创建时给的密钥校验：</p>
+        <p>在后台「Webhooks」登记 https 地址，用户被停用、删除、合并、全部登出、两步验证被重置、会员变化、角色权限变化（<code>access.changed</code>）或 API Key 被撤销（<code>api_key.revoked</code>）时会收到通知。用创建时给的密钥校验：</p>
         <pre><code>// Node / Workers
 const [t, v1] = header('x-leeguoo-signature').split(',').map((p) =&gt; p.split('=')[1])
 if (Math.abs(Date.now() / 1000 - Number(t)) &gt; 300) reject()
@@ -79,8 +79,34 @@ if (!timingSafeEqual(mac, v1)) reject()
         <p>请求体：<code>{ id, type, created, tenant_id, data: { sub, global_account_id, … } }</code>。返回 2xx 即成功，否则在 5 分钟到 24 小时内自动重试。</p>
       </section>
 
+      <section id="api-keys">
+        <h2>6. API Key：App 怎么校验</h2>
+        <p>用户在账号中心「API 密钥」里给脚本建 Key，管理员在后台建服务 Key。你的后端收到 <code>lgk_…</code> 后找 SSO 校验，不要自己存或比对。</p>
+        <p>先在后台 Apps 给 App 建一个机密 client：grant type 选 <code>client_credentials</code>，scope 写 <code>keys:introspect</code>，生成 secret（只显示一次）。它只能校验你这个租户的 Key。</p>
+        <pre><code>// Node / Workers：结果按 sha256(key) 缓存 60 秒
+const cache = new Map()
+async function checkKey(key) {
+  const id = await sha256Hex(key)
+  const hit = cache.get(id)
+  if (hit &amp;&amp; hit.until &gt; Date.now()) return hit.value
+  const res = await fetch('{{ issuer }}/api/keys/introspect', {
+    method: 'POST',
+    headers: { authorization: 'Basic ' + btoa(CLIENT_ID + ':' + CLIENT_SECRET), 'content-type': 'application/json' },
+    body: JSON.stringify({ key }),
+  })
+  if (!res.ok) throw new Error('introspect ' + res.status) // 401/403/429：别重试，查配置或等一会儿
+  const value = await res.json() // { active, perms, sub, tenant_id, client_id, ... }
+  cache.set(id, { value, until: Date.now() + 60_000 })
+  return value
+}
+
+const info = await checkKey(key)
+if (!info.active || !info.perms.includes('upload:images')) return new Response('forbidden', { status: 403 })</code></pre>
+        <p><code>active: false</code> 不带原因（不存在、撤销、过期、用户没权限了都一样），直接拒绝，不要重试。个人 Key 的 <code>perms</code> 是 Key 的 scopes 和本人当前权限的交集，<code>sub</code> 是这个人在你租户里的 id；服务 Key 没有 <code>sub</code>。<code>client_id</code> 不为空时，这个 Key 只给那个 client 用。撤销时会发 <code>api_key.revoked</code> Webhook，可以用来提前清缓存。</p>
+      </section>
+
       <section id="migration">
-        <h2>6. 迁移老用户</h2>
+        <h2>7. 迁移老用户</h2>
         <p>App 以前有自己的用户表时，用后台「Migrations」（或 <code>POST /api/admin/identity-mappings/import</code>）把老用户映射到 SSO 账号，先 dry run。只有旧系统验证过的邮箱会自动关联，其余标为需要人工确认。之后用老 id 查新 <code>sub</code>：</p>
         <pre><code>GET {{ issuer }}/api/admin/identity-mappings?tenant_id=…&amp;source_system=paste&amp;source_user_id=1024
 Authorization: Bearer &lt;带 identity:mappings.read 的服务 token&gt;</code></pre>
@@ -88,7 +114,7 @@ Authorization: Bearer &lt;带 identity:mappings.read 的服务 token&gt;</code><
       </section>
 
       <section id="support">
-        <h2>7. 用户那一侧</h2>
+        <h2>8. 用户那一侧</h2>
         <p>用户在 <NuxtLink to="/account">账号中心</NuxtLink> 管理资料、密码、通行密钥、两步验证、登录过的设备、已授权的 App 和会员。你的 App 里放一个「管理账号」链接到这里即可。</p>
       </section>
     </main>
@@ -107,6 +133,7 @@ const toc = [
   { id: 'claims', label: '用户标识' },
   { id: 'entitlements', label: '付费' },
   { id: 'webhooks', label: 'Webhook' },
+  { id: 'api-keys', label: 'API Key' },
   { id: 'migration', label: '迁移' },
   { id: 'support', label: '账号中心' },
 ]

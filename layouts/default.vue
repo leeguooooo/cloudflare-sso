@@ -88,6 +88,16 @@
           </div>
           Webhooks
         </NuxtLink>
+        <NuxtLink to="/admin/api-keys" class="nav-item" active-class="active">
+          <div class="nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="7.5" cy="15.5" r="5.5" />
+              <path d="m21 2-9.6 9.6" />
+              <path d="m15.5 7.5 3 3L22 7l-3-3" />
+            </svg>
+          </div>
+          API keys
+        </NuxtLink>
         <NuxtLink to="/admin/migrations" class="nav-item" active-class="active">
           <div class="nav-icon">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -137,6 +147,7 @@ const pageTitle = computed(() => {
   if (route.path.startsWith('/admin/audit')) return 'Admin - Audit log'
   if (route.path.startsWith('/admin/migrations')) return 'Admin - User migration'
   if (route.path.startsWith('/admin/webhooks')) return 'Admin - Webhooks'
+  if (route.path.startsWith('/admin/api-keys')) return 'Admin - API keys'
   if (route.path.startsWith('/admin/apps')) return 'Admin - Applications'
   if (route.path.startsWith('/admin/billing')) return 'Admin - Billing'
   if (route.path.startsWith('/admin')) return 'Admin Console'

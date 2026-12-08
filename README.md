@@ -70,11 +70,23 @@ App 后端验完 access token 后只认这几个 claim：
 
 事件 Webhook（App 后端订阅自己用户的变化，不用轮询）：
 - 后台 `/admin/webhooks` 或 `POST /api/admin/webhooks { tenant_id, action: create, url, events }` 注册 https 地址；创建和 `rotate_secret` 时返回签名密钥，只出现这一次
-- 事件：`account.suspended` / `account.restored` / `account.deleted` / `account.merged` / `account.sessions_revoked` / `account.mfa_reset` / `entitlement.changed` / `access.changed`（另有测试用的 `webhook.ping`）。请求体 `{ id, type, created, tenant_id, data: { sub, global_account_id, … } }`，`sub` 是该 App 租户里的用户 id
+- 事件：`account.suspended` / `account.restored` / `account.deleted` / `account.merged` / `account.sessions_revoked` / `account.mfa_reset` / `entitlement.changed` / `access.changed` / `api_key.revoked`（另有测试用的 `webhook.ping`）。请求体 `{ id, type, created, tenant_id, data: { sub, global_account_id, … } }`，`sub` 是该 App 租户里的用户 id
 - 校验：`X-Leeguoo-Signature: t=<unix>,v1=<hex>`，v1 = HMAC-SHA256(密钥, `"<t>.<原始请求体>"`)；拒绝太旧的 t，按 `X-Leeguoo-Delivery` 去重（重试用同一个 id）
 - 非 2xx 会在 5 分钟、30 分钟、2 小时、12 小时、24 小时后重试（由每 30 分钟的对账任务执行），之后标为 failed，可在后台手动重发。签名密钥加密存放，需要 secret `MFA_SECRET_KEY` 或 `PASSWORD_PEPPER_V2`
 - `access.changed`：`POST /api/access/assign { user_id, role_id, client_id?, action: assign | revoke }` 真的改了某用户的角色时发，`data: { sub, tenant_id, global_account_id, role_id, change }`；App 收到后丢掉这个 `sub` 缓存的角色权限即可。超管名单（环境变量）变化不发事件，靠下面的「权限变化即时生效」
 - 这是通知；账号合并、删除时阻塞调用的 `ACCOUNT_HOOK_URLS` 保持不变
+
+API Key（脚本、命令行工具调用 App 时用，不走浏览器登录）：
+- 格式 `lgk_<16 位 id>_<43 位密钥>`，库里（表 `sso_api_keys`）只存密钥部分的 SHA-256，明文只在创建时返回一次
+- 个人 Key：用户在账号中心「API 密钥」里为自己有权限的 App 创建，scopes 只能从自己在该 App 当前持有的权限里选；每次校验时实际权限 = scopes ∩ 本人当前权限（含超管提升），角色被收回、账号停用、Key 撤销或到期后立刻失效。超管可以为任何 App 创建，第一次创建时自动开通该 App 的用户
+- 服务 Key：租户管理员在后台 `/admin/api-keys` 创建，没有所属用户，scopes 必须是该租户定义过的权限；管理员能看到并撤销本租户所有 Key（含个人 Key），超管可以管每个租户
+- 校验：`POST /api/keys/introspect { key }`，只接受 App 后端：机密 client 的 `client_id` + `client_secret`（HTTP Basic 或请求体），或该 client 用 client_credentials 拿到的服务 token；该 client 的 scope 要包含 `keys:introspect`，且只能校验本租户的 Key。返回 `{ active: true, key_id, kind, tenant_id, client_id, sub, gaid, perms, scopes, name, expires_at }`，不能用的一律 `200 { active: false }`，不给原因。按 `perms` 鉴权；`client_id` 非空时表示这个 Key 只给那个 client 用，App 自己比对
+- 缓存：按 sha256(key) 缓存结果最多 60 秒；收到 `active: false` 或 401/403/429 不要重试
+- 同一调用方 10 分钟内 100 次无效 Key（格式错、不存在、密钥不对、别的租户的 Key）后返回 429；client 凭据错误按 IP 计，10 分钟 30 次
+- `last_used_at` 每个 Key 最多每小时写一次
+- 创建、撤销记审计 `api_key.create` / `api_key.revoke`；撤销时发 Webhook `api_key.revoked { key_id, kind, client_id, sub, global_account_id }`
+- 管理接口：`GET/POST /api/account/api-keys`（只认账号中心的 token；创建要求 15 分钟内登录过），`GET/POST /api/admin/api-keys`（`create` / `revoke`）
+- App 要开校验：在后台 Apps（或 `POST /api/admin/clients { tenant_id, client_id, grant_types: "client_credentials", scope: "keys:introspect", generate_secret: true }`）建一个机密 client，返回的 secret 只出现一次，放进 App 后端的 secret。机密 client 不进 `apps/*.json` 清单（清单不收 secret）
 
 旧登录路径下线（各 App 自己的 header 身份、KV 会话、本地 cookie）：
 - App 后端定期（例如每 5 分钟）汇总上报：`POST /api/metrics/legacy-auth { tenant_id, reports: [{ client_id, path, legacy_hits, total_requests }] }`，次数按 UTC 天累加。服务 token 需 `metrics:legacy.write`

@@ -28,6 +28,7 @@ export const WEBHOOK_EVENTS = [
   'account.mfa_reset',
   'entitlement.changed',
   'access.changed',
+  'api_key.revoked',
 ] as const
 export type WebhookEventType = (typeof WEBHOOK_EVENTS)[number] | 'webhook.ping'
 

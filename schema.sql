@@ -545,3 +545,25 @@ CREATE TABLE IF NOT EXISTS afdian_orders (
   updated_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_afdian_orders_status ON afdian_orders (status, created_at DESC);
+
+-- API keys (server/utils/api-keys.ts; also created lazily). Not `api_keys`: that table belongs to another app in the shared database.
+CREATE TABLE IF NOT EXISTS sso_api_keys (
+  id TEXT PRIMARY KEY, -- base62, the visible part of lgk_<id>_<secret>
+  tenant_id TEXT NOT NULL,
+  client_id TEXT, -- public client_id the key is for; NULL = any app of the tenant
+  kind TEXT NOT NULL CHECK (kind IN ('personal', 'service')),
+  owner_global_account_id TEXT, -- personal keys only
+  name TEXT NOT NULL,
+  prefix TEXT NOT NULL,
+  secret_hash TEXT NOT NULL, -- sha256$<base64url> of the secret part
+  scopes TEXT NOT NULL DEFAULT '[]', -- JSON list of action:resource
+  created_by TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER,
+  revoked_at INTEGER,
+  revoked_by TEXT,
+  last_used_at INTEGER, -- written at most hourly
+  last_used_ip TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sso_api_keys_tenant ON sso_api_keys (tenant_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_sso_api_keys_owner ON sso_api_keys (owner_global_account_id, tenant_id);
