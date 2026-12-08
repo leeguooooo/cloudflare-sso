@@ -35,6 +35,14 @@ describe('provider callback with an unusable state', () => {
     expect(res.headers.get('location')).toBe('/login?oauth_error_code=state_expired')
   })
 
+  it('a linking round trip never leaves the site either', async () => {
+    const { request } = await harness()
+    const res = await request('/api/auth/oauth/callback?provider=google&state=gone&code=c', {
+      cookie: returnCookie({ c: '//evil.example/x', id: 'acct-web', i: 'link' }),
+    })
+    expect(res.headers.get('location')).toBe('/account?section=linked&link_error=state_expired')
+  })
+
   it('a linking round trip goes back to the account page', async () => {
     const { request } = await harness()
     const res = await request('/api/auth/oauth/callback?provider=google&state=gone&code=c', {
