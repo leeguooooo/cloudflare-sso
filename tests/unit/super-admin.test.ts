@@ -147,7 +147,8 @@ describe('super admin tokens', () => {
     expect(access.sa).toBe(true)
     expect([...(access.perms || [])].sort()).toEqual([...ALL_APP_PERMS].sort())
 
-    const viaCookie = await h.request('/api/auth/refresh', { method: 'POST', cookie: `sso_refresh_token=${rotated.refresh_token}`, json: { client_id: 'app-web' } })
+    // The app's own refresh token goes in the body (as a cookie it is refused: an app session is not the browser's).
+    const viaCookie = await h.request('/api/auth/refresh', { method: 'POST', json: { refresh_token: rotated.refresh_token } })
     expect(viaCookie.status).toBe(200)
     expect(claims(((await viaCookie.json()) as { access_token: string }).access_token).sa).toBe(true)
 

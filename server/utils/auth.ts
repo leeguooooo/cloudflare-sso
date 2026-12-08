@@ -29,6 +29,12 @@ export type IssueOptions = {
   authTime?: number
   /** OIDC nonce from /authorize, echoed into the id_token. */
   nonce?: string | null
+  /**
+   * The session goes into the browser's sso_refresh_token cookie (a sign-in on our own pages),
+   * as opposed to tokens handed to an app by /token or a native sign-in. Only such sessions may be
+   * refreshed into the account center (see /api/auth/refresh).
+   */
+  browser?: boolean
 }
 
 /** Old refresh token presented this long after rotation counts as a concurrent refresh, not a replay. */
@@ -44,6 +50,7 @@ const sessionSchema = oncePerDb(async (db) => {
     ['sessions', 'scope', 'scope TEXT'],
     ['sessions', 'previous_refresh_token_hash', 'previous_refresh_token_hash TEXT'],
     ['sessions', 'rotated_at', 'rotated_at INTEGER'],
+    ['sessions', 'browser', 'browser INTEGER'],
     ['auth_codes', 'auth_time', 'auth_time INTEGER'],
   ]
   for (const table of ['sessions', 'auth_codes']) {
@@ -147,8 +154,8 @@ export const issueTokens = async (
   const expiresAt = now + refreshTtl
   await getDb(event)
     .prepare(
-      `INSERT INTO sessions (id, tenant_id, user_id, client_id, refresh_token_hash, user_agent, ip, expires_at, auth_time, scope)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO sessions (id, tenant_id, user_id, client_id, refresh_token_hash, user_agent, ip, expires_at, auth_time, scope, browser)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       sessionId,
@@ -161,6 +168,7 @@ export const issueTokens = async (
       expiresAt,
       authTime,
       scope,
+      options.browser ? 1 : null,
     )
     .run()
 
@@ -198,6 +206,7 @@ export type RefreshSession = {
   auth_time?: number | null
   scope?: string | null
   refresh_token_hash: string
+  browser?: number | null
 }
 
 /**
@@ -237,6 +246,11 @@ export const rotateSession = async (
   const authTime = Number(session.auth_time || session.created_at || now)
   const signed = await signTokenPair(event, user, client, scope, session.id, { roles, authTime })
   return { ...signed, refreshToken, refreshTokenExpiresAt: expiresAt, scope }
+}
+
+/** Marks a session that was just put into the browser's cookie (see IssueOptions.browser). */
+export const markBrowserSession = async (event: H3Event, sessionId: string) => {
+  await getDb(event).prepare(`UPDATE sessions SET browser = 1 WHERE id = ?`).bind(sessionId).run()
 }
 
 export const revokeSession = async (event: H3Event, sessionId: string) => {

@@ -100,10 +100,10 @@ describe('signed in on one app, opening another tenant\'s app', () => {
     expect(audit.tenant_id).toBe('t-queue')
     expect(JSON.parse(audit.payload_json)).toMatchObject({ client_id: 'queue-admin', global_account_id: 'ga-user', from_tenant_id: 't-image', provisioned_created: true })
 
-    // The first app's session (the cookie) still works: switching back is silent too.
+    // The cookie session is still live (a cookie refresh now serves the account center).
     const back = await h.request('/api/auth/refresh', { method: 'POST', cookie })
     expect(back.status).toBe(200)
-    expect(claims(((await back.json()) as { access_token: string }).access_token).tid).toBe('t-image')
+    expect(claims(((await back.json()) as { access_token: string }).access_token).gaid).toBe('ga-user')
   })
 
   it('works with prompt=none, and keeps auth_time for max_age', async () => {

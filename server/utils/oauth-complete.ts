@@ -21,7 +21,7 @@ import { alertIfNewDevice } from './sign-in-alerts'
 import { syntheticAppleEmail } from './apple'
 import { syntheticWechatEmail } from './wechat'
 import { writeAuditLog } from './audit'
-import { issueTokens } from './auth'
+import { issueTokens, markBrowserSession } from './auth'
 import { accountEmailVerified } from './account-email'
 import { randomId } from './crypto'
 import { hashAccountPassword } from './password'
@@ -354,6 +354,7 @@ export const completeOAuthSignIn = async (event: H3Event, state: OAuthStatePaylo
     }
 
     const { provisioned, tokens } = await signInAccount(event, client, account, profile)
+    await markBrowserSession(event, tokens.sessionId)
     setCookie(event, 'sso_refresh_token', tokens.refreshToken, {
       httpOnly: true,
       secure: isSecureRequest(event),

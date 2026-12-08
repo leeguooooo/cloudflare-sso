@@ -37,7 +37,7 @@ export const completePasswordSignIn = async (
   }
 
   const roles = await getUserRolesForClient(event, provisioned.user.id, provisioned.user.tenant_id, client.id)
-  const tokens = await issueTokens(event, provisioned.user, client, client.scope || 'openid profile email', { roles })
+  const tokens = await issueTokens(event, provisioned.user, client, client.scope || 'openid profile email', { roles, browser: true })
 
   setCookie(event, 'sso_refresh_token', tokens.refreshToken, {
     httpOnly: true,

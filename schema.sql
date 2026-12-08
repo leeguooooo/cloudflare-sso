@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   auth_time INTEGER, -- when the user actually authenticated (kept across refreshes)
   scope TEXT, -- scope granted at sign-in, preserved on refresh
   previous_refresh_token_hash TEXT, -- for refresh token replay detection
+  browser INTEGER, -- 1: lives in the browser's sso_refresh_token cookie (own sign-in pages), not handed to an app
   rotated_at INTEGER,
   created_at INTEGER DEFAULT (strftime('%s', 'now')) NOT NULL
 );
