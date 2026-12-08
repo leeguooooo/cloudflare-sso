@@ -1,4 +1,5 @@
 import { createError, defineEventHandler, readBody } from 'h3'
+import type { H3Event } from 'h3'
 import { getDb } from '../../../../utils/env'
 import { writeAuditLog } from '../../../../utils/audit'
 import { requirePlatformAdmin } from '../../../../utils/guard'
@@ -10,10 +11,14 @@ import {
   provisionTenantUserForGlobalAccount,
 } from '../../../../utils/identity'
 import { DEVICE_CODE_GRANT } from '../../../../utils/device'
+import { ManifestError, manifestStatements, normalizeManifest } from '../../../../lib/app-manifest.mjs'
+import type { AppManifestInput } from '../../../../lib/app-manifest.mjs'
 
 type BootstrapBody = {
   app_key?: string
   app_keys?: string[]
+  /** An app manifest (same format as apps/*.json, see docs/APP_ONBOARDING.md) instead of a built-in app key. */
+  manifest?: AppManifestInput
 }
 
 type ClientSeed = {
@@ -225,10 +230,88 @@ const ensureClient = async (db: D1Database, tenantId: string, seed: ClientSeed) 
   return clientId
 }
 
+/** Registers an app from an inline manifest: the same idempotent statements as scripts/register-app.mjs. */
+const bootstrapFromManifest = async (event: H3Event, principalSub: string, input: unknown, bootstrapRunId: string) => {
+  let manifest
+  try {
+    manifest = normalizeManifest(input)
+  } catch (error) {
+    if (error instanceof ManifestError) throw createError({ statusCode: 400, statusMessage: `Invalid manifest: ${error.message}` })
+    throw error
+  }
+
+  await ensureGlobalIdentitySchema(event)
+  await ensureClientManagementSchema(event)
+  const db = getDb(event)
+
+  const clientIds = manifest.clients.map((c) => c.client_id)
+  const owned = await db
+    .prepare(`SELECT client_id, tenant_id FROM clients WHERE client_id IN (${clientIds.map(() => '?').join(', ')})`)
+    .bind(...clientIds)
+    .all<{ client_id: string; tenant_id: string }>()
+  const foreign = (owned.results || []).filter((row) => row.tenant_id !== manifest.tenant_id)
+  if (foreign.length) {
+    throw createError({
+      statusCode: 409,
+      statusMessage: `client_id already used by another tenant: ${foreign.map((row) => `${row.client_id} (${row.tenant_id})`).join(', ')}`,
+    })
+  }
+
+  const statements = manifestStatements(manifest)
+  await db.batch(statements.map((s) => db.prepare(s.sql).bind(...s.params)))
+
+  // Like the built-in seeds: the calling platform admin becomes an admin of the app, when it has an admin role.
+  let provisionedAdminUserId: string | null = null
+  const adminRole = await db
+    .prepare(`SELECT id FROM roles WHERE tenant_id = ? AND name = 'admin'`)
+    .bind(manifest.tenant_id)
+    .first<{ id: string }>()
+  const caller = await findUserById(event, principalSub)
+  if (adminRole?.id && caller?.global_account_id) {
+    const provisioned = await provisionTenantUserForGlobalAccount(event, {
+      tenantId: manifest.tenant_id,
+      globalAccountId: caller.global_account_id,
+      email: caller.email,
+      locale: caller.locale || 'en',
+    })
+    provisionedAdminUserId = provisioned.user.id
+    await db
+      .prepare(`INSERT OR IGNORE INTO user_roles (id, user_id, role_id, client_id) VALUES (?, ?, ?, NULL)`)
+      .bind(crypto.randomUUID(), provisioned.user.id, adminRole.id)
+      .run()
+  }
+
+  await writeAuditLog(event, {
+    tenantId: manifest.tenant_id,
+    userId: principalSub,
+    action: 'admin.apps.bootstrap',
+    payload: {
+      run_id: bootstrapRunId,
+      manifest: true,
+      tenant_id: manifest.tenant_id,
+      clients: clientIds,
+      roles: manifest.roles.map((r) => r.name),
+      provisioned_admin_user_id: provisionedAdminUserId,
+    },
+  })
+
+  return {
+    app_key: manifest.tenant_id,
+    tenant_id: manifest.tenant_id,
+    client_ids: clientIds,
+    default_roles: manifest.roles.map((r) => r.name),
+    provisioned_admin_user_id: provisionedAdminUserId,
+    bootstrap_run_id: bootstrapRunId,
+  }
+}
+
 export default defineEventHandler(async (event) => {
   const principal = await requirePlatformAdmin(event)
   const bootstrapRunId = crypto.randomUUID()
   const body = (await readBody(event).catch(() => ({}))) as BootstrapBody
+  if (body.manifest !== undefined) {
+    return bootstrapFromManifest(event, principal.sub, body.manifest, bootstrapRunId)
+  }
   const rawAppKeys = Array.isArray(body.app_keys) ? body.app_keys : body.app_key ? [body.app_key] : []
   const appKeys = Array.from(
     new Set(

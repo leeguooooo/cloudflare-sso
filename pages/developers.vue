@@ -15,7 +15,7 @@
 
       <section id="register">
         <h2>1. 开通 App</h2>
-        <p>平台管理员在后台「Applications」为你的 App 建租户和 client（或调 <code>POST /api/admin/apps/bootstrap</code>）。每个端单独一个 <code>client_id</code>：Web、iOS、macOS、后端服务分开。</p>
+        <p>平台管理员为你的 App 写一份清单 <code>apps/&lt;key&gt;.json</code>（租户、client、角色和权限），用 <code>node scripts/register-app.mjs</code> 写进库里，不用改代码，也不用重新部署；也可以把同一份清单发给 <code>POST /api/admin/apps/bootstrap</code>。每个端单独一个 <code>client_id</code>：Web、iOS、macOS、浏览器扩展、后端服务分开。</p>
         <ul>
           <li>浏览器和原生 App：public client，授权码 + PKCE（S256，必填）。</li>
           <li>后端服务：机密 client，<code>client_credentials</code> + 业务 scope，例如 <code>billing:entitlements.read</code>。</li>
